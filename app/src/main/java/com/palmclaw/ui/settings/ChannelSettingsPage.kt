@@ -26,9 +26,22 @@ internal data class ChannelSettingsActions(
 @Composable
 internal fun ChannelSettingsPage(
     state: ChannelsSettingsState,
-    actions: ChannelSettingsActions
+    actions: ChannelSettingsActions,
+    showNonFeishuChannels: Boolean = true
 ) {
-    val routeSessions = state.sessions
+    val visibleState = if (showNonFeishuChannels) {
+        state
+    } else {
+        state.copy(
+            sessions = state.sessions.filter { session ->
+                session.boundChannel.isBlank() || session.boundChannel.equals("feishu", ignoreCase = true)
+            },
+            connectedChannels = state.connectedChannels.filter { channel ->
+                channel.channel.equals("feishu", ignoreCase = true)
+            }
+        )
+    }
+    val routeSessions = visibleState.sessions
     SettingsSectionCard(
         title = tr("Session Routes", "会话路由"),
         subtitle = if (routeSessions.isEmpty()) {
@@ -43,14 +56,17 @@ internal fun ChannelSettingsPage(
             routeSessions.forEach { session ->
                 ChannelRouteRow(
                     session = session,
-                    connectedChannels = state.connectedChannels,
+                    connectedChannels = visibleState.connectedChannels,
                     onSetSessionChannelEnabled = actions.onSetSessionChannelEnabled
                 )
             }
         }
     }
 
-    ChannelDiagnosticsCard(state = state)
+    ChannelDiagnosticsCard(
+        state = visibleState,
+        showNonFeishuChannels = showNonFeishuChannels
+    )
 }
 
 @Composable
@@ -183,7 +199,8 @@ private fun ChannelRouteRow(
 
 @Composable
 private fun ChannelDiagnosticsCard(
-    state: ChannelsSettingsState
+    state: ChannelsSettingsState,
+    showNonFeishuChannels: Boolean
 ) {
     val routeSessions = state.sessions
     val boundCount = state.connectedChannels.size
@@ -216,11 +233,15 @@ private fun ChannelDiagnosticsCard(
         SettingsValueRow(uiLabel("Issues"), issueCount.toString())
         SettingsValueRow(uiLabel("Unbound"), unboundCount.toString())
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        SettingsValueRow(uiLabel("Telegram"), telegramBound.toString())
-        SettingsValueRow(uiLabel("Discord"), discordBound.toString())
-        SettingsValueRow(uiLabel("Slack"), slackBound.toString())
+        if (showNonFeishuChannels) {
+            SettingsValueRow(uiLabel("Telegram"), telegramBound.toString())
+            SettingsValueRow(uiLabel("Discord"), discordBound.toString())
+            SettingsValueRow(uiLabel("Slack"), slackBound.toString())
+        }
         SettingsValueRow(uiLabel("Feishu"), feishuBound.toString())
-        SettingsValueRow(uiLabel("Email"), emailBound.toString())
-        SettingsValueRow(uiLabel("WeCom"), wecomBound.toString())
+        if (showNonFeishuChannels) {
+            SettingsValueRow(uiLabel("Email"), emailBound.toString())
+            SettingsValueRow(uiLabel("WeCom"), wecomBound.toString())
+        }
     }
 }

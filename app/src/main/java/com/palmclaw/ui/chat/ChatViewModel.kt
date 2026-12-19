@@ -1,5 +1,6 @@
 package com.palmclaw.ui
 
+import com.palmclaw.BuildConfig
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.palmclaw.AppContainer
 import com.palmclaw.family.voice.VoiceCaptureController
+import com.palmclaw.family.policy.KidEditionPolicy
 import com.palmclaw.bus.InboundMessage
 import com.palmclaw.bus.MessageAttachment
 import com.palmclaw.channels.ChannelAdapterIdentity
@@ -2300,6 +2302,9 @@ class ChatViewModel(
 
     private fun buildUiBuiltInTools(config: com.palmclaw.config.AppConfig): List<UiBuiltInToolConfig> {
         return BuiltInToolCatalog.all()
+            .filter { descriptor ->
+                !BuildConfig.KID_EDITION || KidEditionPolicy.isBuiltInToolAvailable(descriptor.toolName)
+            }
             .sortedWith(compareBy({ it.category }, { it.displayName.lowercase(Locale.US) }))
             .map { descriptor ->
                 UiBuiltInToolConfig(

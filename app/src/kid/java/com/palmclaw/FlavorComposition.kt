@@ -29,6 +29,15 @@ import com.palmclaw.runtime.feature.RuntimeFeature
 import com.palmclaw.runtime.feature.RuntimeFeatureContext
 
 internal object FlavorComposition {
+    val uiFeatures: UiProductFeatures = UiProductFeatures(
+        mcpSettings = false,
+        automationSettings = false,
+        alwaysOnSettings = false,
+        skillMarketplace = false,
+        skillPackages = false,
+        nonFeishuChannels = false
+    )
+
     fun onApplicationCreated(app: Application) = Unit
 
     fun createAlwaysOnControl(

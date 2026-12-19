@@ -69,14 +69,16 @@ internal fun SkillsSettingsSection(
     onStageClawHubSkillInstall: (String) -> Unit,
     onConfirmStagedSkillInstall: () -> Unit,
     onDismissStagedSkillReview: () -> Unit,
-    onDeleteInstalledSkill: (String) -> Unit
+    onDeleteInstalledSkill: (String) -> Unit,
+    showMarketplace: Boolean = true,
+    showLocalImport: Boolean = true
 ) {
     var showClawHub by rememberSaveable { mutableStateOf(false) }
     var showInstallReview by rememberSaveable { mutableStateOf(false) }
     val showReviewCard = state.stagedSkillReview != null &&
         (state.downloadStatus == null || showInstallReview)
 
-    if (showClawHub) {
+    if (showMarketplace && showClawHub) {
         ClawHubBrowseSection(
             state = state,
             onBack = { showClawHub = false },
@@ -98,16 +100,20 @@ internal fun SkillsSettingsSection(
                 showClawHub = true
                 onRefreshClawHub()
             },
-            onDeleteInstalledSkill = onDeleteInstalledSkill
+            onDeleteInstalledSkill = onDeleteInstalledSkill,
+            showMarketplace = showMarketplace,
+            showLocalImport = showLocalImport
         )
     }
 
-    state.downloadStatus?.let { download ->
-        SkillDownloadStatusCard(
-            download = download,
-            hasReview = state.stagedSkillReview != null,
-            onOpenReview = { showInstallReview = true }
-        )
+    if (showMarketplace || showLocalImport) {
+        state.downloadStatus?.let { download ->
+            SkillDownloadStatusCard(
+                download = download,
+                hasReview = state.stagedSkillReview != null,
+                onOpenReview = { showInstallReview = true }
+            )
+        }
     }
 
     state.selectedSkillDetail?.let { detail ->
@@ -117,7 +123,7 @@ internal fun SkillsSettingsSection(
         )
     }
 
-    state.selectedClawHubDetail?.let { detail ->
+    if (showMarketplace) state.selectedClawHubDetail?.let { detail ->
         ClawHubSkillDetailDialog(
             detail = detail,
             actionInFlight = state.skillActionInFlight,
@@ -130,7 +136,7 @@ internal fun SkillsSettingsSection(
         )
     }
 
-    if (showReviewCard) {
+    if ((showMarketplace || showLocalImport) && showReviewCard) {
         state.stagedSkillReview?.let { review ->
             InstallReviewDialog(
                 review = review,
@@ -155,19 +161,23 @@ private fun InstalledSkillsHomeSection(
     onRefreshSkills: () -> Unit,
     onImportLocalSkill: () -> Unit,
     onOpenClawHub: () -> Unit,
-    onDeleteInstalledSkill: (String) -> Unit
+    onDeleteInstalledSkill: (String) -> Unit,
+    showMarketplace: Boolean = true,
+    showLocalImport: Boolean = true
 ) {
     SettingsSectionCard(
         title = tr("Installed Skills", "已安装技能"),
         subtitle = tr("Enable or disable what the agent may select.", "管理 Agent 可选择的技能。"),
         actions = {
-            SettingsSectionIconButton(
-                icon = Icons.Rounded.Add,
-                contentDescription = tr("Import local skill", "导入本地技能"),
-                onClick = onImportLocalSkill,
-                containerSize = 32.dp,
-                iconSize = 14.dp
-            )
+            if (showLocalImport) {
+                SettingsSectionIconButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = tr("Import local skill", "导入本地技能"),
+                    onClick = onImportLocalSkill,
+                    containerSize = 32.dp,
+                    iconSize = 14.dp
+                )
+            }
             SettingsSectionIconButton(
                 icon = Icons.Rounded.Refresh,
                 contentDescription = uiLabel("Refresh"),
@@ -200,23 +210,25 @@ private fun InstalledSkillsHomeSection(
             onClearInstalledSkillSelection = onClearInstalledSkillSelection,
             onDeleteInstalledSkill = onDeleteInstalledSkill
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f))
-        InstalledSkillGroup(
-            title = "ClawHub",
-            emptyText = tr("No ClawHub skills installed.", "还没有安装 ClawHub 技能。"),
-            skills = state.clawHubInstalledSkills,
-            state = state,
-            headerAction = {
-                TextButton(onClick = onOpenClawHub) {
-                    Text(tr("Browse ClawHub", "浏览 ClawHub"))
-                }
-            },
-            onSkillEnabledChange = onSkillEnabledChange,
-            onSkillAllowIncompatibleChange = onSkillAllowIncompatibleChange,
-            onSelectInstalledSkill = onSelectInstalledSkill,
-            onClearInstalledSkillSelection = onClearInstalledSkillSelection,
-            onDeleteInstalledSkill = onDeleteInstalledSkill
-        )
+        if (showMarketplace) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f))
+            InstalledSkillGroup(
+                title = "ClawHub",
+                emptyText = tr("No ClawHub skills installed.", "还没有安装 ClawHub 技能。"),
+                skills = state.clawHubInstalledSkills,
+                state = state,
+                headerAction = {
+                    TextButton(onClick = onOpenClawHub) {
+                        Text(tr("Browse ClawHub", "浏览 ClawHub"))
+                    }
+                },
+                onSkillEnabledChange = onSkillEnabledChange,
+                onSkillAllowIncompatibleChange = onSkillAllowIncompatibleChange,
+                onSelectInstalledSkill = onSelectInstalledSkill,
+                onClearInstalledSkillSelection = onClearInstalledSkillSelection,
+                onDeleteInstalledSkill = onDeleteInstalledSkill
+            )
+        }
     }
 }
 

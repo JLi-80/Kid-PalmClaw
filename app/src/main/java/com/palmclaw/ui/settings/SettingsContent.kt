@@ -1,5 +1,7 @@
 ﻿package com.palmclaw.ui
 
+import com.palmclaw.FlavorComposition
+import com.palmclaw.UiProductFeatures
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
@@ -232,6 +234,13 @@ internal enum class SettingsPanelPage {
         Guide -> localizedText("Core features and how to use them", useChinese = isChinese)
         About -> localizedText("Version, updates, and project links", "版本、更新与项目链接", useChinese = isChinese)
     }
+}
+
+internal fun SettingsPanelPage.isAvailable(features: UiProductFeatures): Boolean = when (this) {
+    SettingsPanelPage.AlwaysOn -> features.alwaysOnSettings
+    SettingsPanelPage.Cron, SettingsPanelPage.Heartbeat -> features.automationSettings
+    SettingsPanelPage.Mcp -> features.mcpSettings
+    else -> true
 }
 
 internal data class SettingsMenuItem(
@@ -790,6 +799,7 @@ internal fun SettingsContent(
     onRefreshAlwaysOnStatus: () -> Unit
 ) {
     val context = LocalContext.current
+    val uiFeatures = FlavorComposition.uiFeatures
     val homeGroups = listOf(
         SettingsMenuGroup(
             title = tr("General", "常规"),
@@ -818,7 +828,9 @@ internal fun SettingsContent(
                 SettingsMenuItem(SettingsPanelPage.About, tr("About", "关于"), tr("Version and links", "版本与链接"))
             )
         )
-    )
+    ).map { group ->
+        group.copy(items = group.items.filter { it.page.isAvailable(uiFeatures) })
+    }
     var guideSectionName by rememberSaveable(page) { mutableStateOf(UserGuideSection.Overview.name) }
     var pageScrollOffsets by rememberSaveable { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var settingsConfirmationState by remember(page) { mutableStateOf<SettingsConfirmationState?>(null) }
@@ -1001,7 +1013,9 @@ internal fun SettingsContent(
                     onStageClawHubSkillInstall = onStageClawHubSkillInstall,
                     onConfirmStagedSkillInstall = onConfirmStagedSkillInstall,
                     onDismissStagedSkillReview = onDismissStagedSkillReview,
-                    onDeleteInstalledSkill = onDeleteInstalledSkill
+                    onDeleteInstalledSkill = onDeleteInstalledSkill,
+                    showMarketplace = uiFeatures.skillMarketplace,
+                    showLocalImport = uiFeatures.skillPackages
                 )
             }
 
@@ -1174,6 +1188,7 @@ internal fun SettingsContent(
             SettingsPanelPage.Channels -> {
                 ChannelSettingsPage(
                     state = channelsSettingsState,
+                    showNonFeishuChannels = uiFeatures.nonFeishuChannels,
                     actions = ChannelSettingsActions(
                         onCreateSessionRequest = onCreateSessionRequest,
                         onSetSessionChannelEnabled = onSetSessionChannelEnabled

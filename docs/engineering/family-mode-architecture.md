@@ -212,3 +212,11 @@
 - 主 `AndroidManifest.xml` 不再声明 Cron/Heartbeat/Always-on 组件及专用权限；这些声明迁入 `src/full/AndroidManifest.xml`。APK Analyzer 检查：kid APK 中 `CronService`、`DiscordChannelAdapter`、`ClawHubClient`、`AlwaysOnCoordinator`、`DefaultMcpRuntimeLifecycle` 等类的命中数为 0，full APK 仍包含；kid 合并清单不含 Always-on 服务、Cron/Heartbeat 接收器和专用权限。
 - 回归结果：full 820 tests / 0 failures / 3 skipped；kid 697 tests / 0 failures / 13 skipped；`compileFullDebugAndroidTestKotlin`、`assembleFullDebug`、`assembleKidDebug` 均通过。kid 运行时依赖仍无 MCP/Ktor、PDF/Office、JavaMail/activation、WorkManager、icu4j。
 - 说明：当前 APK 文件字节数仍为 full 145,072,125 B、kid 144,611,190 B；物理代码与组件已迁出，但 dex/lib 压缩与未裁剪资源使差值暂未继续体现。后续如继续瘦身，应优先处理资源/原生库与 kid 不需要的设置页可见性，不应把本次迁移描述为已完成所有 APK 优化。
+
+## 2026-12-19 kid 瘦身第七步：kid UI 能力收口
+
+- 新增 `UiProductFeatures`，由 `FlavorComposition.uiFeatures` 按风味提供；它只控制 UI 可见性，不替代 `CapabilityPolicy` 授权。
+- kid 不再在设置首页暴露 Always-on、MCP、Cron、Heartbeat 页面；`SettingsContent` 对菜单和页面统一做可用性过滤，`ChatScreen` 对旧保存页面做 Home 回退。
+- kid 设置页隐藏 ClawHub 市场、技能包导入和本地技能包入口；工具列表过滤 kid 不可用工具；渠道页和会话渠道菜单只保留飞书及空白本地路由，打开旧的非飞书绑定时会清空本地草稿中的渠道选择。
+- kid 关闭 Always-on keep-screen-awake 行为；全文仍保留 common 的 UI 读取模型，运行时实现和 Manifest 组件继续只在 full。
+- 新增 `UiProductFeaturesTest`，覆盖风味能力值、隐藏页面和保留页面。回归结果：full 822 tests / 0 failures / 3 skipped；kid 699 tests / 0 failures / 13 skipped。

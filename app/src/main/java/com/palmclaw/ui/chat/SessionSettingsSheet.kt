@@ -1,5 +1,6 @@
 package com.palmclaw.ui
 
+import com.palmclaw.FlavorComposition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
@@ -442,6 +443,7 @@ internal fun SessionSettingsSheet(
                                                 vm.clearWeComChatDiscovery()
                                             }
                                         )
+                                        if (FlavorComposition.uiFeatures.nonFeishuChannels) {
                                         DropdownMenuItem(
                                             text = {
                                                 SettingsDropdownMenuText(text = "Telegram")
@@ -496,6 +498,7 @@ internal fun SessionSettingsSheet(
                                                 vm.clearWeComChatDiscovery()
                                             }
                                         )
+                                        }
                                         DropdownMenuItem(
                                             text = {
                                                 SettingsDropdownMenuText(text = "Feishu")
@@ -516,6 +519,7 @@ internal fun SessionSettingsSheet(
                                                 vm.clearWeComChatDiscovery()
                                             }
                                         )
+                                        if (FlavorComposition.uiFeatures.nonFeishuChannels) {
                                         DropdownMenuItem(
                                             text = {
                                                 SettingsDropdownMenuText(text = "Email")
@@ -550,6 +554,7 @@ internal fun SessionSettingsSheet(
                                                 vm.clearWeComChatDiscovery()
                                             }
                                         )
+                                        }
                                     }
                                 }
                                 if (sessionSettingsPage == SessionSettingsPage.Configure && normalizedChannel == "telegram") {

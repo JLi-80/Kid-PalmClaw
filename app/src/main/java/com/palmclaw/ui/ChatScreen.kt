@@ -161,6 +161,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.palmclaw.R
 import com.palmclaw.AppContainer
+import com.palmclaw.FlavorComposition
 import com.palmclaw.family.ui.GuardianCenterActivity
 import com.palmclaw.config.AppLimits
 import com.palmclaw.config.AppSession
@@ -291,8 +292,13 @@ fun ChatScreen(vm: ChatViewModel) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val mainSurface = runCatching { MainSurface.valueOf(mainSurfaceName) }
         .getOrDefault(MainSurface.Chat)
-    val settingsPage = runCatching { SettingsPanelPage.valueOf(settingsPageName) }
+    val requestedSettingsPage = runCatching { SettingsPanelPage.valueOf(settingsPageName) }
         .getOrDefault(SettingsPanelPage.Home)
+    val settingsPage = if (requestedSettingsPage.isAvailable(FlavorComposition.uiFeatures)) {
+        requestedSettingsPage
+    } else {
+        SettingsPanelPage.Home
+    }
     val settingsPageTitle = settingsPage.title(isChinese)
     val settingsPageSubtitle = settingsPage.subtitle(isChinese)
     val permissionsDashboard = remember(permissionsRefreshNonce, context.applicationContext) {
@@ -321,7 +327,15 @@ fun ChatScreen(vm: ChatViewModel) {
     }
     val openSessionSettingsForSession: (UiSessionSummary) -> Unit = { session ->
         val draft = vm.getSessionChannelDraft(session.id)
-        sessionSettingsDraft.loadFrom(draft)
+        val visibleDraft = if (!FlavorComposition.uiFeatures.nonFeishuChannels &&
+            draft.channel.isNotBlank() &&
+            !draft.channel.equals("feishu", ignoreCase = true)
+        ) {
+            draft.copy(channel = "", chatId = "")
+        } else {
+            draft
+        }
+        sessionSettingsDraft.loadFrom(visibleDraft)
         vm.clearTelegramChatDiscovery()
         vm.clearFeishuChatDiscovery()
         vm.clearEmailSenderDiscovery()
@@ -391,7 +405,10 @@ fun ChatScreen(vm: ChatViewModel) {
     DisposableEffect(hostActivity, alwaysOnSettingsState.enabled, alwaysOnSettingsState.keepScreenAwake) {
         val activity = hostActivity
         if (activity != null) {
-            if (alwaysOnSettingsState.enabled && alwaysOnSettingsState.keepScreenAwake) {
+            if (FlavorComposition.uiFeatures.alwaysOnSettings &&
+                alwaysOnSettingsState.enabled &&
+                alwaysOnSettingsState.keepScreenAwake
+            ) {
                 activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {
                 activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

@@ -43,6 +43,8 @@ import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
 internal object FlavorComposition {
+    val uiFeatures: UiProductFeatures = UiProductFeatures()
+
     fun createRuntimeFeatures(context: RuntimeFeatureContext): List<RuntimeFeature> =
         listOf(DefaultMcpRuntimeFeature(context), DefaultAutomationRuntimeFeature(context))
 
