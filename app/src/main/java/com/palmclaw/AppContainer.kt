@@ -53,6 +53,13 @@ import com.palmclaw.family.safety.SecureGuardianAlertSecretStore
 import com.palmclaw.family.safety.SafetySignalRecorder
 import com.palmclaw.family.policy.DefaultCapabilityPolicy
 import com.palmclaw.family.policy.FamilyScopeGuard
+import com.palmclaw.family.voice.AndroidKeystoreVoiceTemplateCipher
+import com.palmclaw.family.voice.OpenAiCompatibleSpeechTranscriber
+import com.palmclaw.family.voice.RoomVoiceTemplateStore
+import com.palmclaw.family.voice.SpeechTranscriber
+import com.palmclaw.family.voice.UnconfiguredVoiceEmbeddingExtractor
+import com.palmclaw.family.voice.VoiceIdentityService
+import com.palmclaw.family.voice.VoiceTranscriptionSettingsStore
 import com.palmclaw.cron.CronLogStore
 import com.palmclaw.cron.CronRepository
 import com.palmclaw.cron.CronService
@@ -185,6 +192,20 @@ class AppContainer(private val app: Application) {
         port = RoomFamilyMemberAdminPort(familyRepository),
         authManager = guardianAuthManager,
         commandHandler = familySettingsCommandHandler
+    )
+    val voiceTemplateStore: RoomVoiceTemplateStore = RoomVoiceTemplateStore(
+        dao = database.familyDao(),
+        cipher = AndroidKeystoreVoiceTemplateCipher(),
+        wallClock = FamilyWallClock { System.currentTimeMillis() }
+    )
+    val voiceTranscriptionSettings: VoiceTranscriptionSettingsStore = VoiceTranscriptionSettingsStore(app)
+    val speechTranscriber: SpeechTranscriber = OpenAiCompatibleSpeechTranscriber(
+        configProvider = { voiceTranscriptionSettings.load() }
+    )
+    val voiceIdentityService: VoiceIdentityService = VoiceIdentityService(
+        store = voiceTemplateStore,
+        extractor = UnconfiguredVoiceEmbeddingExtractor,
+        authManager = guardianAuthManager
     )
     val companionProfileRepository: CompanionProfileRepository = CompanionProfileRepository(
         dao = database.companionDao(),

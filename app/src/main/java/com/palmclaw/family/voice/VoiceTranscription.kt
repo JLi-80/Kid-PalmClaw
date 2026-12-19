@@ -37,6 +37,7 @@ object VoiceWavEncoder {
     }
 }
 
+@Serializable
 data class VoiceTranscriptionConfig(
     val endpoint: String,
     val apiKey: String? = null,

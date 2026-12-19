@@ -45,6 +45,7 @@ import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.family.usage.RoomUsagePolicyStore
 import com.palmclaw.family.usage.UsagePolicy
 import com.palmclaw.family.safety.SafetySignalView
+import com.palmclaw.family.voice.VoiceTranscriptionConfig
 import com.palmclaw.storage.entities.CompanionProfileVersionEntity
 import com.palmclaw.storage.entities.FamilyMemberEntity
 import com.palmclaw.storage.entities.GuardianAlertDestinationEntity
@@ -219,6 +220,7 @@ private fun UnlockedCenter(
         SafetyAlertsPanel(container, grant, child, members, safetyRefresh) { safetyRefresh++ }
         AlertDestinationPanel(container, grant, members)
         MemberAdminPanel(container, grant, members, onMembersChanged)
+        VoiceTranscriptionPanel(container)
     }
     Spacer(Modifier.height(12.dp))
     Button(onClick = onLock) { Text("立即锁定家长中心") }
@@ -531,5 +533,48 @@ private fun MemberAdminPanel(
             }
         }) { Text("添加另一位家长") }
     }
+    message?.let { Text(it) }
+}
+
+@Composable
+private fun VoiceTranscriptionPanel(container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    var endpoint by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf("whisper-1") }
+    var apiKey by remember { mutableStateOf("") }
+    var configured by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        container.voiceTranscriptionSettings.load()?.let { config ->
+            endpoint = config.endpoint
+            model = config.model
+            apiKey = config.apiKey.orEmpty()
+            configured = true
+        }
+    }
+    Text("语音转写配置（OpenAI-compatible）", style = MaterialTheme.typography.titleMedium)
+    Text(if (configured) "当前：已配置，语音按钮可用" else "当前：未配置，语音按钮禁用（文本入口正常）")
+    OutlinedTextField(endpoint, { endpoint = it.take(300) }, label = { Text("转写端点（例如 https://api.openai.com/v1）") })
+    OutlinedTextField(model, { model = it.take(100) }, label = { Text("转写模型") })
+    OutlinedTextField(apiKey, { apiKey = it.take(200) }, label = { Text("API Key（仅存安全存储）") })
+    Button(onClick = {
+        scope.launch {
+            try {
+                container.voiceTranscriptionSettings.save(
+                    VoiceTranscriptionConfig(endpoint.trim(), apiKey.takeIf { it.isNotBlank() }, model.trim())
+                )
+                configured = container.voiceTranscriptionSettings.isConfigured()
+                message = if (configured) "已保存转写配置" else "请填写转写端点"
+            } catch (t: Throwable) { message = "保存失败：${t.message}" }
+        }
+    }) { Text("保存转写配置") }
+    Button(onClick = {
+        container.voiceTranscriptionSettings.clear()
+        endpoint = ""
+        model = "whisper-1"
+        apiKey = ""
+        configured = false
+        message = "已清除转写配置"
+    }) { Text("清除") }
     message?.let { Text(it) }
 }

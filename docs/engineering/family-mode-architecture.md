@@ -133,3 +133,11 @@
 - 新增 `OnnxVoiceEmbeddingExtractor`（Android ONNX Runtime 1.20.0，`onnxruntime-android` 依赖）：模型字节先过 SHA-256，校验失败/缺失返回 null；`OrtSession` 懒加载；把 16 kHz 波形作为 [1,N] 输入张量，取 outputName 输出为 embedding。
 - 新单测 `VoiceModelIntegrityTest`：已知 SHA-256 向量、校验失败 fail-closed。
 - 仍未做：家长中心声纹注册 UI、语音入口接线、转写配置 UI、WeSpeaker 权重资产与 fbank 特征契约。
+
+## 2026-12-19 转写配置与语音服务接线
+
+- `VoiceTranscriptionSettingsCodec`（纯 JSON 编解码）+ `VoiceTranscriptionSettingsStore`：endpoint/model/apiKey 用 `SecureStringStore` 保存，`isConfigured()` 决定语音按钮是否可用。
+- `AppContainer` 组装 `voiceTemplateStore`、`voiceTranscriptionSettings`、`speechTranscriber`（`OpenAiCompatibleSpeechTranscriber`）与 `voiceIdentityService`（未配置模型时用 `UnconfiguredVoiceEmbeddingExtractor` fail-closed）。
+- `GuardianCenterActivity` 新增「语音转写配置」面板：端点 / 模型 / API Key，保存、清除并显示当前是否已配置。
+- 新单测 `VoiceTranscriptionSettingsCodecTest`：往返一致、空/坏 JSON 为 null。
+- 仍未做：语音入口接到 ChatViewModel、家长中心声纹注册 UI、ONNX 模型资产。

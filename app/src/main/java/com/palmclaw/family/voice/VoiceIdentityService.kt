@@ -8,6 +8,10 @@ import kotlin.math.sqrt
 interface VoiceEmbeddingExtractor {
     suspend fun extract(clip: VoiceClip): VoiceEmbedding?
 }
+/** Safe default until a WeSpeaker ONNX model asset is configured: enrollment fails closed. */
+object UnconfiguredVoiceEmbeddingExtractor : VoiceEmbeddingExtractor {
+    override suspend fun extract(clip: VoiceClip): VoiceEmbedding? = null
+}
 
 /**
  * Voice enrollment / verification core.
