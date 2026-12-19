@@ -132,6 +132,11 @@ class FamilyRepository(
     suspend fun linkGuardianChild(guardianId: String, childId: String) {
         dao.putLink(GuardianChildLinkEntity(guardianId, childId, wallClock.nowEpochMs()))
     }
+    suspend fun setMemberActive(memberId: String, active: Boolean): Boolean {
+        val member = dao.getMember(memberId) ?: return false
+        dao.putMember(member.copy(active = active))
+        return true
+    }
 
     suspend fun ensureChildSession(child: FamilyMemberEntity): String {
         val id = FamilySessionIds.forChild(child.id)

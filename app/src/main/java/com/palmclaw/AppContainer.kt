@@ -25,7 +25,9 @@ import com.palmclaw.companion.data.CompanionProfileService
 import com.palmclaw.companion.prompt.CompanionPromptRenderer
 import com.palmclaw.config.ConfigStore
 import com.palmclaw.family.auth.FamilyControlService
+import com.palmclaw.family.auth.FamilyMemberAdminService
 import com.palmclaw.family.auth.GuardianAuthManager
+import com.palmclaw.family.auth.RoomFamilyMemberAdminPort
 import com.palmclaw.family.auth.SettingsCommandHandler
 import com.palmclaw.family.data.FamilyRepository
 import com.palmclaw.family.data.RoomGuardianCredentialStore
@@ -178,6 +180,11 @@ class AppContainer(private val app: Application) {
         secretStore = guardianAlertSecretStore,
         destinationSender = guardianDestinationSender,
         wallClock = FamilyWallClock { System.currentTimeMillis() }
+    )
+    val familyMemberAdminService: FamilyMemberAdminService = FamilyMemberAdminService(
+        port = RoomFamilyMemberAdminPort(familyRepository),
+        authManager = guardianAuthManager,
+        commandHandler = familySettingsCommandHandler
     )
     val companionProfileRepository: CompanionProfileRepository = CompanionProfileRepository(
         dao = database.companionDao(),

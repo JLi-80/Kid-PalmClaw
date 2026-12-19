@@ -86,3 +86,11 @@
 - `GuardianAlertDestinationService.verify(authority, id)`：走 grant 门禁，探针成功才把 `guardian_alert_destinations.verifiedAtMs` 写成当前时间。
 - 家长中心告警通道显示「已验证 / 未验证」，有「验证」按钮；新增通道后自动验证一次。
 - 新单测：`HttpGuardianDestinationSenderTest` 增加 verification 用例，`GuardianSafetyCenterTest` 增加 verify 用例。
+
+## 2026-12-19 多家长成员管理
+
+- `GuardianAuthManager.unlock(..., scopes)` + `unlockAdmin`：再次验证后签发含 `MEMBER_ADMIN` / `CREDENTIALS` 的高权限 grant；默认 unlock 仍只有 `CENTER_READ` / `POLICY_EDIT`。
+- `FamilyMemberAdminService`（`FamilyMemberAdminPort` / `RoomFamilyMemberAdminPort`）：`addGuardian`（需 FAMILY_ADMIN + CREDENTIALS，创建 GUARDIAN 成员、连接孩子、设 PIN、写 audit）、`setMemberActive`（不能停用 OWNER_GUARDIAN）。
+- `FamilyRepository.setMemberActive` 落地成员启停。
+- `GuardianCenterActivity` 新增「成员管理（需再次验证）」面板：再次输入当前家长 PIN 后才显示「添加另一位家长」表单（称呼 + PIN）。
+- 新单测 `FamilyMemberAdminServiceTest`：管理员 grant 可添加第二位家长并设置 PIN / 连接孩子；默认 grant 与孩子身份被拒；OWNER_GUARDIAN 受保护。

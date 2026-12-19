@@ -69,7 +69,11 @@ class GuardianAuthManager(
         return true
     }
 
-    suspend fun unlock(memberId: String, pin: String): GuardianUnlockResult {
+    suspend fun unlock(
+        memberId: String,
+        pin: String,
+        scopes: Set<GrantScope> = DEFAULT_UNLOCK_SCOPES
+    ): GuardianUnlockResult {
         if (!isValidPin(pin)) return GuardianUnlockResult.InvalidPinFormat("PIN must be 6 to 12 digits.")
         val record = credentialStore.get(memberId) ?: return GuardianUnlockResult.InvalidCredentials
         val now = wallClock.nowEpochMs()
@@ -91,9 +95,13 @@ class GuardianAuthManager(
         if (record.failedAttempts != 0 || record.lockedUntilEpochMs != 0L) {
             credentialStore.upsert(record.copy(failedAttempts = 0, lockedUntilEpochMs = 0L))
         }
-        val grant = issue(memberId = memberId, scopes = DEFAULT_UNLOCK_SCOPES)
+        val grant = issue(memberId = memberId, scopes = scopes)
         return GuardianUnlockResult.Success(grant)
     }
+
+    /** Re-verification for member/credential administration: adds MEMBER_ADMIN and CREDENTIALS scopes. */
+    suspend fun unlockAdmin(memberId: String, pin: String): GuardianUnlockResult =
+        unlock(memberId, pin, ADMIN_UNLOCK_SCOPES)
 
     /** BiometricPrompt success calls this only after platform authentication; it is not a PIN bypass. */
     fun issueAfterBiometric(memberId: String, scopes: Set<GrantScope> = DEFAULT_UNLOCK_SCOPES): GuardianGrant =
@@ -142,6 +150,8 @@ class GuardianAuthManager(
         private const val FAILURE_LOCK_MS = 30_000L
         private const val DEFAULT_UNLOCK_DURATION_MS = 10 * 60 * 1000L
         val DEFAULT_UNLOCK_SCOPES: Set<GrantScope> = setOf(GrantScope.CENTER_READ, GrantScope.POLICY_EDIT)
+        val ADMIN_UNLOCK_SCOPES: Set<GrantScope> =
+            DEFAULT_UNLOCK_SCOPES + setOf(GrantScope.MEMBER_ADMIN, GrantScope.CREDENTIALS)
 
         fun isValidPin(pin: String): Boolean = pin.length in 6..12 && pin.all(Char::isDigit)
     }

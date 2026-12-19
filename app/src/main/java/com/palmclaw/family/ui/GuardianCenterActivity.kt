@@ -106,7 +106,7 @@ private fun GuardianCenterRoot(container: AppContainer, unlocked: androidx.compo
             } else {
                 UnlockedCenter(container, unlocked.value!!, members, onLock = {
                     container.guardianAuthManager.invalidateAll(); unlocked.value = null
-                })
+                }, onMembersChanged = { scope.launch { reload() } })
             }
         }
     }
@@ -152,7 +152,8 @@ private fun UnlockedCenter(
     container: AppContainer,
     grant: GuardianGrant,
     members: List<FamilyMemberEntity>,
-    onLock: () -> Unit
+    onLock: () -> Unit,
+    onMembersChanged: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val child = members.firstOrNull { it.role == "CHILD" }
@@ -217,6 +218,7 @@ private fun UnlockedCenter(
     if (child != null) {
         SafetyAlertsPanel(container, grant, child, members, safetyRefresh) { safetyRefresh++ }
         AlertDestinationPanel(container, grant, members)
+        MemberAdminPanel(container, grant, members, onMembersChanged)
     }
     Spacer(Modifier.height(12.dp))
     Button(onClick = onLock) { Text("立即锁定家长中心") }
@@ -473,6 +475,58 @@ private fun AlertDestinationPanel(
                 }
             }) { Text("删除") }
         }
+    }
+    message?.let { Text(it) }
+}
+
+@Composable
+private fun MemberAdminPanel(
+    container: AppContainer,
+    grant: GuardianGrant,
+    members: List<FamilyMemberEntity>,
+    onMembersChanged: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var adminGrant by remember { mutableStateOf<GuardianGrant?>(null) }
+    var pin by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    Text("成员管理（需再次验证）", style = MaterialTheme.typography.titleMedium)
+    if (adminGrant == null) {
+        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(12) }, label = { Text("当前家长 PIN") })
+        Button(onClick = {
+            scope.launch {
+                when (val result = container.guardianAuthManager.unlockAdmin(grant.memberId, pin)) {
+                    is GuardianUnlockResult.Success -> { adminGrant = result.grant; message = "管理权限已开启" }
+                    GuardianUnlockResult.InvalidCredentials -> message = "PIN 不正确"
+                    is GuardianUnlockResult.Locked -> message = "尝试过多，请稍后再试"
+                    is GuardianUnlockResult.InvalidPinFormat -> message = result.message
+                }
+            }
+        }) { Text("再次验证") }
+    } else {
+        val activeAdmin = adminGrant!!
+        Text("管理权限已开启（10 分钟）")
+        val child = members.firstOrNull { it.role == "CHILD" }
+        OutlinedTextField(name, { name = it.take(20) }, label = { Text("新家长称呼") })
+        OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(12) }, label = { Text("新家长 PIN（6–12 位数字）") })
+        Button(onClick = {
+            scope.launch {
+                if (child == null) { message = "没有孩子成员"; return@launch }
+                try {
+                    val added = container.familyMemberAdminService.addGuardian(
+                        guardianAuthority(activeAdmin, members), name, newPin, child.id
+                    )
+                    message = "已添加家长：${added.displayName}"
+                    name = ""
+                    newPin = ""
+                    onMembersChanged()
+                } catch (t: Throwable) {
+                    message = "添加失败：${t.message}"
+                }
+            }
+        }) { Text("添加另一位家长") }
     }
     message?.let { Text(it) }
 }
