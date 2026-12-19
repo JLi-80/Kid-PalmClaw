@@ -30,6 +30,7 @@ class FamilyControlService(
             displayName = childName.trim()
         )
         repository.linkGuardianChild(guardian.id, child.id)
+        repository.ensureChildSession(child)
         check(authManager.setPin(guardian.id, pin)) { "PIN must be 6 to 12 digits" }
         repository.setFamilyModeEnabled(true, guardian.id)
         repository.log(guardian.id, "family.setup", "SUCCEEDED", "family_state", "0")

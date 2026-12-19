@@ -24,6 +24,9 @@ interface FamilyDao {
     @Query("SELECT * FROM family_state WHERE id = 0 LIMIT 1")
     suspend fun getState(): FamilyStateEntity?
 
+    @Query("INSERT OR IGNORE INTO sessions (id, title, createdAt, updatedAt, ownerMemberId) VALUES (:id, :title, :now, :now, :ownerMemberId)")
+    suspend fun insertOwnedSession(id: String, title: String, now: Long, ownerMemberId: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putState(state: FamilyStateEntity)
 

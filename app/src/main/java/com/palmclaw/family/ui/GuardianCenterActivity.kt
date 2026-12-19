@@ -28,6 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.palmclaw.AppContainer
+import com.palmclaw.companion.model.ChildProfile
+import com.palmclaw.companion.model.CompanionArchetype
+import com.palmclaw.companion.model.CompanionProfileDraft
+import com.palmclaw.companion.model.CompanionResponseLength
+import com.palmclaw.companion.model.CompanionStyle
+import com.palmclaw.companion.model.ParentObservationNotes
+import com.palmclaw.companion.prompt.CompanionPromptRenderer
 import com.palmclaw.family.auth.GuardianUnlockResult
 import com.palmclaw.family.model.FamilyElapsedClock
 import com.palmclaw.family.model.GrantScope
@@ -147,6 +154,7 @@ private fun UnlockedCenter(
     val child = members.firstOrNull { it.role == "CHILD" }
     var used by remember { mutableStateOf(0L) }
     var note by remember { mutableStateOf<String?>(null) }
+    var builderOpen by remember { mutableStateOf(false) }
     LaunchedEffect(child?.id) { if (child != null) used = container.usageLedger.getUsedMs(child.id, LocalDate.now()) }
     Text("已解锁：${members.firstOrNull { it.id == grant.memberId }?.displayName ?: "家长"}")
     Text("成员：${members.joinToString("、") { it.displayName + "(" + it.role.lowercase() + ")" }}")
@@ -166,7 +174,76 @@ private fun UnlockedCenter(
             }
         }) { Text("设置每日 30 分钟额度") }
         note?.let { Text(it) }
+        Button(onClick = { builderOpen = !builderOpen }) {
+            Text(if (builderOpen) "收起伙伴设定" else "伙伴设定：和孩子一起选一个小伙伴")
+        }
+        if (builderOpen) CompanionBuilderPanel(container, grant, child, members)
     }
     Spacer(Modifier.height(12.dp))
     Button(onClick = onLock) { Text("立即锁定家长中心") }
+}
+
+@Composable
+private fun CompanionBuilderPanel(
+    container: AppContainer,
+    grant: GuardianGrant,
+    child: FamilyMemberEntity,
+    members: List<FamilyMemberEntity>
+) {
+    var name by remember { mutableStateOf(child.displayName) }
+    var age by remember { mutableStateOf("") }
+    var interests by remember { mutableStateOf("") }
+    var companionName by remember { mutableStateOf("小爪") }
+    var tone by remember { mutableStateOf("温暖、自然、不夸张") }
+    var humor by remember { mutableStateOf("1") }
+    var archetype by remember { mutableStateOf(CompanionArchetype.WARM_FRIEND) }
+    var notes by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun buildDraft(): CompanionProfileDraft = CompanionProfileDraft(
+        child = ChildProfile(
+            memberId = child.id,
+            preferredName = name,
+            ageYears = age.toIntOrNull(),
+            interests = interests.split(',', '，').map { it.trim() }.filter { it.isNotBlank() }
+        ),
+        style = CompanionStyle(
+            memberId = child.id, companionName = companionName, archetype = archetype,
+            tone = tone, responseLength = CompanionResponseLength.SHORT, humorLevel = humor.toIntOrNull() ?: 1
+        ),
+        notes = if (notes.isBlank()) null else ParentObservationNotes(
+            memberId = child.id, enabled = true, energyNotes = notes
+        )
+    )
+    Text("伙伴设定（家长填写）", style = MaterialTheme.typography.titleMedium)
+    OutlinedTextField(name, { name = it.take(20) }, label = { Text("孩子的称呼") })
+    OutlinedTextField(age, { age = it.filter(Char::isDigit).take(2) }, label = { Text("年龄（选填）") })
+    OutlinedTextField(interests, { interests = it.take(200) }, label = { Text("喜欢的事物（逗号分隔）") })
+    OutlinedTextField(companionName, { companionName = it.take(20) }, label = { Text("伙伴名字") })
+    OutlinedTextField(tone, { tone = it.take(200) }, label = { Text("希望的语气") })
+    OutlinedTextField(humor, { humor = it.filter(Char::isDigit).take(1) }, label = { Text("幽默 0–3") })
+    Text("角色类型：")
+    CompanionArchetype.entries.forEach { item ->
+        Button(onClick = { archetype = item }) { Text(if (archetype == item) "✓ ${item.label}" else item.label) }
+    }
+    OutlinedTextField(notes, { notes = it.take(500) }, label = { Text("家长观察（可选，不是诊断）") })
+    Button(onClick = {
+        runCatching { CompanionPromptRenderer().render(buildDraft()) }
+            .onSuccess { preview = it.soulMd + "\n\n" + it.userMd; message = null }
+            .onFailure { message = it.message ?: "校验失败" }
+    }) { Text("预览 USER.md / SOUL.md") }
+    preview?.let { Text(it) }
+    Button(onClick = {
+        scope.launch {
+            try {
+                val guardian = members.first { it.id == grant.memberId }
+                val role = runCatching { MemberRole.valueOf(guardian.role) }.getOrDefault(MemberRole.GUARDIAN)
+                val authority = TurnAuthority.localGuardian(grant.memberId, grant, role)
+                val saved = container.companionProfileService.publish(authority, buildDraft())
+                message = "已发布 ${saved.versionNumber} 版"
+            } catch (t: Throwable) { message = "发布失败：${t.message}" }
+        }
+    }) { Text("确认并发布") }
+    message?.let { Text(it) }
 }

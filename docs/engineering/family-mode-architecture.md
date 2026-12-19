@@ -23,3 +23,20 @@
 - 数据隔离只有 DAO 过滤方法和 schema；`ChatRepository` 仍读全量 session，memory/workspace per-member 尚未改到物理路径。二阶段需把 `SessionDao.observeByOwner` 与 `MemoryScope` 接到 UI。
 - `SettingsCommandHandler` 已建立但没有逐个替换 `ChatViewModel` 的所有 `ConfigStore` 保存方法；不可把本版本当成完整权限门禁上线。
 - Android instrumentation 未在新环境执行；仅编译了 androidTest（含新增 `AppDatabaseFamilyMigrationTest`）。需真机/模拟器跑 Room migration 和 UI。
+## 2026-12-19 第二批施工进展
+
+已落：
+- `ChatViewModel` 的设置保存入口在家庭模式被 `blockIfFamilySettingsLocked` 拒绝；`ChatScreen` 的设置入口转家长中心。
+- 家庭 setup 创建孩子的 `child:<id>:main` 会话并写 `ownerMemberId`；`ChatViewModel` 的 session list 走 `observeSessionsFor(childId)`，`ChatSessionCoordinator` 的家庭 fallback 不再指向 `local`。
+- UsageGate 从 ChatViewModel 下移到 `GatewayRuntime.executeAgentTurnLocked`：admission + lease，`AgentLoop.run(beforeRound=...)` 每轮检查；`finally` settle。
+- Room v8 + `com.palmclaw.companion`：结构化 profile/style/optional parent notes、版本/状态表、renderer、repository、`CompanionProfileService`。
+- `AgentLoop.buildBootstrapPolicyTemplate(authority)` 对 LOCAL_CHILD 读取 active companion version；无版本走原 kid template。
+- `GuardianCenterActivity` 加最小“伙伴设定”表单：填写称呼/年龄/兴趣/伙伴名/语气/幽默 → 预览 rendered USER.md/SOUL.md → 发布。
+- 新增 `FamilyScopeGuard`、`FamilyScopeGuardTest`、`SettingsCommandHandlerTest`、`CompanionPromptRendererTest`、v8 migration 链。
+
+仍未完成（不能对外称全量交付）：
+- `GatewayRuntime.runUserMessage` / 一些入口仍保留 `TurnAuthority.system()` 默认值；需去掉才能完成 1.2 的强制闭合。
+- 设置写入仅拦 ChatViewModel 入口；ConfigStore 的其他直写路径、RuntimeControlService/工具入口还需要统一改造。
+- 只过滤 session list；MessageRepository/附件/MemoryStore/workspace 的 `FamilyScopeGuard` 尚未全接；`MemoryStore` 路径未按 member 分。
+- Companion v8 的仓库层未加入 Room instrumented 实际运行；wizard 只覆盖 core 字段，缺家长观察子步骤、草稿/版本列表/回滚 UI、LLM suggest。
+- 其余上一期未完成仍存在：slimming 未物理移出，voice/alert/多家长 UI 未做。

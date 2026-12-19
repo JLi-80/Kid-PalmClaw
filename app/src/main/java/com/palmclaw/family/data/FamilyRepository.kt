@@ -82,9 +82,22 @@ class FamilyRepository(
     private val dao: FamilyDao,
     private val wallClock: FamilyWallClock
 ) {
+    @Volatile private var cachedModeEnabled: Boolean = false
+    @Volatile private var cachedActiveChildId: String? = null
+
     suspend fun state(): FamilyStateEntity? = dao.getState()
-    suspend fun isFamilyModeEnabled(): Boolean = dao.getState()?.modeEnabled == true
-    suspend fun members(): List<FamilyMemberEntity> = dao.getActiveMembers()
+    suspend fun isFamilyModeEnabled(): Boolean {
+        val value = dao.getState()?.modeEnabled == true
+        cachedModeEnabled = value
+        return value
+    }
+    suspend fun members(): List<FamilyMemberEntity> = dao.getActiveMembers().also { rows ->
+        cachedActiveChildId = rows.firstOrNull { it.role == "CHILD" }?.id
+        cachedModeEnabled = dao.getState()?.modeEnabled == true
+    }
+    fun isFamilyModeEnabledCached(): Boolean = cachedModeEnabled
+    fun activeChildIdCached(): String? = cachedActiveChildId
+    suspend fun refreshCache() { members() }
     suspend fun member(memberId: String): FamilyMemberEntity? = dao.getMember(memberId)
 
     suspend fun setFamilyModeEnabled(enabled: Boolean, ownerGuardianId: String? = null): FamilyStateEntity {
@@ -95,6 +108,7 @@ class FamilyRepository(
             createdAtMs = dao.getState()?.createdAtMs ?: wallClock.nowEpochMs()
         )
         dao.putState(next)
+        cachedModeEnabled = enabled
         return next
     }
 
@@ -119,6 +133,12 @@ class FamilyRepository(
         dao.putLink(GuardianChildLinkEntity(guardianId, childId, wallClock.nowEpochMs()))
     }
 
+    suspend fun ensureChildSession(child: FamilyMemberEntity): String {
+        val id = FamilySessionIds.forChild(child.id)
+        dao.insertOwnedSession(id, "与${child.displayName}的对话", wallClock.nowEpochMs(), child.id)
+        return id
+    }
+
     suspend fun log(
         actorMemberId: String?,
         actionCode: String,
@@ -141,4 +161,8 @@ class FamilyRepository(
             )
         )
     }
+}
+
+object FamilySessionIds {
+    fun forChild(childId: String): String = "child:$childId:main"
 }

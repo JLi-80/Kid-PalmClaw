@@ -2,7 +2,9 @@ package com.palmclaw.agent
 
 import android.util.Log
 import com.palmclaw.bus.MessageAttachment
+import com.palmclaw.companion.model.CompanionPromptArtifacts
 import com.palmclaw.family.model.TurnAuthority
+import com.palmclaw.family.usage.UsageBlockedException
 import com.palmclaw.config.AppLimits
 import com.palmclaw.memory.MemoryStore
 import com.palmclaw.providers.LlmProvider
@@ -48,7 +50,8 @@ class AgentLoop(
     private val maxRoundsProvider: () -> Int = { AppLimits.DEFAULT_MAX_TOOL_ROUNDS },
     private val toolResultMaxCharsProvider: () -> Int = { AppLimits.DEFAULT_TOOL_RESULT_MAX_CHARS },
     private val memoryWindowProvider: () -> Int = { AppLimits.DEFAULT_MEMORY_CONSOLIDATION_WINDOW },
-    private val maxContextMessagesProvider: () -> Int = { AppLimits.DEFAULT_CONTEXT_MESSAGES }
+    private val maxContextMessagesProvider: () -> Int = { AppLimits.DEFAULT_CONTEXT_MESSAGES },
+    private val companionPromptProvider: (suspend (String) -> CompanionPromptArtifacts?)? = null
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -65,7 +68,8 @@ class AgentLoop(
         inputRole: String = "user",
         appendInputMessage: Boolean = true,
         authority: TurnAuthority = TurnAuthority.system(),
-        turnId: String? = null
+        turnId: String? = null,
+        beforeRound: (suspend () -> Unit)? = null
     ) = withContext(sessionContext(sessionId)) {
         var cancelled = false
         try {
@@ -97,7 +101,7 @@ class AgentLoop(
             val activeSkillNames = (alwaysSkillNames + selectedSkillNames).distinct()
             val activeSkillsContent = skillsLoader.loadSkillsForContext(activeSkillNames)
             val skillsSummary = skillsLoader.buildSkillsSummary()
-            val systemPolicyTemplate = buildBootstrapPolicyTemplate()
+            val systemPolicyTemplate = buildBootstrapPolicyTemplate(authority)
             val maxRounds = maxRoundsProvider()
                 .coerceIn(AppLimits.MIN_MAX_TOOL_ROUNDS, AppLimits.MAX_MAX_TOOL_ROUNDS)
             val toolResultMaxChars = toolResultMaxCharsProvider()
@@ -107,6 +111,7 @@ class AgentLoop(
             }
 
             for (round in 1..maxRounds) {
+                beforeRound?.invoke()
                 logInfo("round $round start")
                 val toolSpec = toolRegistry.toToolSpecList(authority)
 
@@ -171,6 +176,8 @@ class AgentLoop(
             cancelled = true
             logInfo("agent loop cancelled by user")
             throw ce
+        } catch (blocked: UsageBlockedException) {
+            throw blocked
         } catch (t: Throwable) {
             logError("round failed", t)
             repository.appendAssistantMessage(
@@ -278,16 +285,23 @@ class AgentLoop(
             ?.booleanOrNull == true
     }
 
-    private fun buildBootstrapPolicyTemplate(): String? {
+    private suspend fun buildBootstrapPolicyTemplate(authority: TurnAuthority): String? {
         val store = templateStore ?: return null
+        val companion = if (authority.actor.assurance == com.palmclaw.family.model.Assurance.LOCAL_CHILD) {
+            companionPromptProvider?.invoke(authority.actor.memberId)
+        } else null
         val sections = mutableListOf<String>()
-        for (name in BOOTSTRAP_TEMPLATE_FILES) {
+        for (name in if (companion == null) BOOTSTRAP_TEMPLATE_FILES else KID_BOOTSTRAP_TEMPLATE_FILES) {
             val content = when (name) {
                 "AGENT.md" -> store.loadTemplate("AGENT.md") ?: store.loadTemplate("system_prompt.md")
                 else -> store.loadTemplate(name)
             }?.trim().orEmpty()
             if (content.isBlank()) continue
             sections += "## $name\n\n$content"
+        }
+        if (companion != null) {
+            sections += "## SOUL.md (家长设定的伙伴风格)\n\n${companion.soulMd}"
+            sections += "## USER.md (家长提供的孩子档案)\n\n${companion.userMd}"
         }
         if (sections.isEmpty()) return null
         return sections.joinToString("\n\n---\n\n")
@@ -389,5 +403,6 @@ class AgentLoop(
             "USER.md",
             "TOOLS.md"
         )
+        private val KID_BOOTSTRAP_TEMPLATE_FILES = listOf("AGENT.md", "TOOLS.md")
     }
 }

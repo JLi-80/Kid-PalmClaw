@@ -130,3 +130,60 @@ data class AuditEventEntity(
     val reasonCode: String? = null,
     val metadataJson: String? = null
 )
+@Entity(tableName = "child_profiles")
+data class ChildProfileEntity(
+    @PrimaryKey val memberId: String,
+    val preferredName: String,
+    val ageYears: Int? = null,
+    val gradeText: String? = null,
+    val gender: String? = null,
+    val languagesJson: String = "[]",
+    val interestsJson: String = "[]",
+    val favoriteThingsJson: String = "[]",
+    val updatedAtMs: Long
+)
+
+@Entity(tableName = "companion_styles")
+data class CompanionStyleEntity(
+    @PrimaryKey val memberId: String,
+    val companionName: String,
+    val archetype: String,
+    val tone: String,
+    val responseLength: String,
+    val humorLevel: Int,
+    val praiseStyle: String,
+    val supportStyle: String,
+    val avoidTopicsJson: String = "[]",
+    val updatedAtMs: Long
+)
+
+@Entity(tableName = "parent_observation_notes")
+data class ParentObservationNotesEntity(
+    @PrimaryKey val memberId: String,
+    val enabled: Boolean = false,
+    val energyNotes: String = "",
+    val stressorsJson: String = "[]",
+    val calmingStrategiesJson: String = "[]",
+    val recentChanges: String = "",
+    val updatedAtMs: Long
+)
+
+@Entity(tableName = "companion_profile_versions")
+data class CompanionProfileVersionEntity(
+    @PrimaryKey val id: String,
+    val memberId: String,
+    val versionNumber: Int,
+    val profileJson: String,
+    val userMd: String,
+    val soulMd: String,
+    val promptHash: String,
+    val status: String,
+    val createdByGuardianId: String,
+    val createdAtMs: Long
+)
+
+@Entity(tableName = "companion_profile_state")
+data class CompanionProfileStateEntity(
+    @PrimaryKey val memberId: String,
+    val activeVersionId: String?
+)

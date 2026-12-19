@@ -1,6 +1,7 @@
 package com.palmclaw.ui
 
 import com.palmclaw.AppContainer
+import com.palmclaw.config.AppSession
 import com.palmclaw.family.model.TurnAuthority
 
 /**
@@ -40,6 +41,10 @@ internal class ChatViewModelEnvironment(
     val familyUsageGate = container.familyUsageGate
 
     suspend fun familyAuthorityProviderIsFamilyMode(): Boolean = container.familyRepository.isFamilyModeEnabled()
+    suspend fun refreshFamilyCache() = container.familyRepository.refreshCache()
+    fun familyCachedChildId(): String? = container.familyRepository.activeChildIdCached()
+    fun familyDefaultSessionId(): String = familyCachedChildId()?.let { com.palmclaw.family.data.FamilySessionIds.forChild(it) } ?: AppSession.LOCAL_SESSION_ID
+    fun familyModeEnabledCached(): Boolean = container.familyRepository.isFamilyModeEnabledCached()
 
     /** Family mode defaults to child authority; pre-family installs keep the legacy owner path. */
     val familyAuthorityProvider: suspend () -> TurnAuthority = {

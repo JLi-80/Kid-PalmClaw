@@ -20,6 +20,9 @@ import com.palmclaw.channels.ProcessChannelNetworkAvailability
 import com.palmclaw.channels.ProcessChannelRuntimeSnapshotSource
 import com.palmclaw.channels.TelegramApiDiscoveryClient
 import com.palmclaw.config.AppStoragePaths
+import com.palmclaw.companion.data.CompanionProfileRepository
+import com.palmclaw.companion.data.CompanionProfileService
+import com.palmclaw.companion.prompt.CompanionPromptRenderer
 import com.palmclaw.config.ConfigStore
 import com.palmclaw.family.auth.FamilyControlService
 import com.palmclaw.family.auth.GuardianAuthManager
@@ -131,6 +134,15 @@ class AppContainer(private val app: Application) {
     val familyControlService: FamilyControlService = FamilyControlService(familyRepository, guardianAuthManager)
     val familySettingsCommandHandler: SettingsCommandHandler = SettingsCommandHandler(
         guardianAuthManager, familyCapabilityPolicy
+    )
+    val companionProfileRepository: CompanionProfileRepository = CompanionProfileRepository(
+        dao = database.companionDao(),
+        clock = FamilyWallClock { System.currentTimeMillis() },
+        renderer = CompanionPromptRenderer()
+    )
+    val companionProfileService: CompanionProfileService = CompanionProfileService(
+        repository = companionProfileRepository,
+        commandHandler = familySettingsCommandHandler
     )
     val messageRepository: MessageRepository = MessageRepository(
         dao = database.messageDao(),

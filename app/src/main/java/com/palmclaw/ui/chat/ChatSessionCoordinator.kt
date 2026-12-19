@@ -25,6 +25,7 @@ internal class ChatSessionCoordinator(
     data class Dependencies(
         val currentSessionId: () -> String,
         val setCurrentSessionId: (String) -> Unit,
+        val fallbackSessionId: () -> String = { AppSession.LOCAL_SESSION_ID },
         val saveLastActiveSessionId: (String) -> Unit,
         val computeIsGeneratingForSession: (String) -> Boolean,
         val observeSessionsSource: () -> Flow<List<SessionEntity>>,
@@ -68,7 +69,7 @@ internal class ChatSessionCoordinator(
                 val currentSessionId = dependencies.currentSessionId()
                 val active = currentSessionId.takeIf { sessionId ->
                     sessions.any { it.id == sessionId }
-                } ?: AppSession.LOCAL_SESSION_ID
+                } ?: dependencies.fallbackSessionId()
                 if (active != currentSessionId) {
                     dependencies.setCurrentSessionId(active)
                     dependencies.saveLastActiveSessionId(active)
@@ -77,7 +78,7 @@ internal class ChatSessionCoordinator(
                     dependencies.saveLastActiveSessionId(active)
                 }
                 val activeTitle = sessions.firstOrNull { it.id == active }?.title
-                    ?: AppSession.LOCAL_SESSION_TITLE
+                    ?: sessions.firstOrNull()?.title ?: AppSession.LOCAL_SESSION_TITLE
                 stateStore.updateSessionListState {
                     it.copy(
                         sessions = sessions,

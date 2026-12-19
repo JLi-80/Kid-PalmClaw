@@ -115,3 +115,5 @@ class InMemoryUsageLedger : UsageLedger {
         extensions[childId to date] = (extensions[childId to date] ?: 0) + minutes
     }
 }
+
+class UsageBlockedException(val state: UsageState) : IllegalStateException("USAGE_BLOCKED:${state.name}")

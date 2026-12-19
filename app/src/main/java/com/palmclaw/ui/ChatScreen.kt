@@ -159,6 +159,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.palmclaw.R
+import com.palmclaw.AppContainer
 import com.palmclaw.family.ui.GuardianCenterActivity
 import com.palmclaw.config.AppLimits
 import com.palmclaw.config.AppSession
@@ -678,10 +679,20 @@ fun ChatScreen(vm: ChatViewModel) {
                 onConfigureSession = openSessionSettingsForSession,
                 onDeleteSession = { sessionId -> pendingDeleteSessionId = sessionId },
                 onOpenSettings = {
-                    vm.openSettings()
-                    settingsPageName = SettingsPanelPage.Home.name
-                    mainSurfaceName = MainSurface.Settings.name
-                    uiScope.launch { drawerState.close() }
+                    uiScope.launch {
+                        val familyMode = runCatching {
+                            AppContainer.from(context.applicationContext as android.app.Application)
+                                .familyRepository.isFamilyModeEnabled()
+                        }.getOrDefault(false)
+                        drawerState.close()
+                        if (familyMode) {
+                            context.startActivity(android.content.Intent(context, GuardianCenterActivity::class.java))
+                        } else {
+                            vm.openSettings()
+                            settingsPageName = SettingsPanelPage.Home.name
+                            mainSurfaceName = MainSurface.Settings.name
+                        }
+                    }
                 },
                 onOpenGuardianCenter = {
                     uiScope.launch { drawerState.close() }

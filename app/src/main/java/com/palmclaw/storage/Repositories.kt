@@ -234,8 +234,14 @@ class SessionRepository(
 ) {
     fun observeSessions(): Flow<List<SessionEntity>> = sessionDao.observeAll()
 
+    fun observeSessionsFor(memberId: String): Flow<List<SessionEntity>> = sessionDao.observeByOwner(memberId)
+
     suspend fun listSessions(): List<SessionEntity> = withContext(Dispatchers.IO) {
         sessionDao.getAll()
+    }
+
+    suspend fun listSessionsFor(memberId: String): List<SessionEntity> = withContext(Dispatchers.IO) {
+        sessionDao.getByOwner(memberId)
     }
 
     suspend fun getSession(sessionId: String): SessionEntity? = withContext(Dispatchers.IO) {

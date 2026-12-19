@@ -48,6 +48,8 @@ data class ChatViewModelDependencies(
 interface ChatRepository {
     fun observeSessions(): Flow<List<SessionEntity>>
 
+    fun observeSessionsFor(memberId: String): Flow<List<SessionEntity>> = observeSessions()
+
     fun observeRecentMessages(sessionId: String, limit: Int): Flow<List<MessageEntity>>
 
     suspend fun getRecentMessages(sessionId: String, limit: Int): List<MessageEntity>
@@ -65,6 +67,8 @@ interface ChatRepository {
 
     suspend fun listSessions(): List<SessionEntity>
 
+    suspend fun listSessionsFor(memberId: String): List<SessionEntity> = listSessions()
+
     suspend fun ensureLocalSessionExists()
 
     suspend fun createSession(displayName: String): String
@@ -80,6 +84,8 @@ class DefaultChatRepository(
     private val sessionUiLifecycleService: SessionUiLifecycleService
 ) : ChatRepository {
     override fun observeSessions(): Flow<List<SessionEntity>> = sessionRepository.observeSessions()
+
+    override fun observeSessionsFor(memberId: String): Flow<List<SessionEntity>> = sessionRepository.observeSessionsFor(memberId)
 
     override fun observeRecentMessages(sessionId: String, limit: Int): Flow<List<MessageEntity>> {
         return messageRepository.observeRecentMessages(sessionId, limit)
@@ -107,6 +113,8 @@ class DefaultChatRepository(
     }
 
     override suspend fun listSessions(): List<SessionEntity> = sessionRepository.listSessions()
+
+    override suspend fun listSessionsFor(memberId: String): List<SessionEntity> = sessionRepository.listSessionsFor(memberId)
 
     override suspend fun ensureLocalSessionExists() {
         sessionUiLifecycleService.ensureLocalSessionExists()

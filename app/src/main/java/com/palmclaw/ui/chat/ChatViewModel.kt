@@ -204,9 +204,13 @@ class ChatViewModel(
         dependencies = ChatSessionCoordinator.Dependencies(
             currentSessionId = { currentSessionId },
             setCurrentSessionId = { currentSessionId = it },
+            fallbackSessionId = { environment.familyDefaultSessionId() },
             saveLastActiveSessionId = { configStore.saveLastActiveSessionId(it) },
             computeIsGeneratingForSession = ::computeIsGeneratingForSession,
-            observeSessionsSource = { chatRepository.observeSessions() },
+            observeSessionsSource = {
+                environment.familyCachedChildId()?.let { childId -> chatRepository.observeSessionsFor(childId) }
+                    ?: chatRepository.observeSessions()
+            },
             observeRecentMessagesSource = { sessionId, limit ->
                 chatRepository.observeRecentMessages(sessionId, limit)
             },
@@ -339,11 +343,25 @@ class ChatViewModel(
         runtimeCoordinator.loadSettingsIntoState()
         markStartupSettingsLoaded()
         runtimeCoordinator.startRuntimeStatusObservation()
-        sessionCoordinator.observeSessions()
-        sessionCoordinator.observeMessages(currentSessionId)
+        viewModelScope.launch {
+            environment.refreshFamilyCache()
+            if (environment.familyCachedChildId() != null) {
+                currentSessionId = environment.familyDefaultSessionId()
+            }
+            sessionCoordinator.observeSessions()
+            sessionCoordinator.observeMessages(currentSessionId)
+        }
         runtimeCoordinator.startGatewayIfEnabled()
         runtimeCoordinator.refreshAlwaysOnDiagnostics()
         appUpdateCoordinator.bootstrapAutomaticCheck()
+    }
+
+    private fun blockIfFamilySettingsLocked(): Boolean {
+        if (!environment.familyModeEnabledCached()) return false
+        _uiState.updateSettingsShellState {
+            it.copy(info = "家庭模式：请先在家长中心完成家长验证后再修改设置。")
+        }
+        return true
     }
 
     private fun markStartupSettingsLoaded() {
@@ -454,23 +472,14 @@ class ChatViewModel(
                     )
                 }
                 val authority = environment.familyAuthorityProvider()
-                val usageLease = if (authority.actor.role.name == "CHILD" && environment.familyAuthorityProviderIsFamilyMode()) {
-                    val decision = environment.familyUsageGate.check(authority.actor.memberId)
-                    check(decision.allowed) { "USAGE_BLOCKED:${decision.state.name}" }
-                    environment.familyUsageGate.begin(authority.actor.memberId)
-                } else null
-                try {
-                    runtimeExecutionGateway.runUserMessageWithAuthority(
-                        sessionId = sessionId,
-                        sessionTitle = sessionTitle,
-                        text = text,
-                        attachments = draftsSnapshot.map { it.attachment.toMessageAttachment() },
-                        authority = authority
-                    )
-                    sessionCoordinator.refreshRecentMessages(sessionId)
-                } finally {
-                    usageLease?.finish()
-                }
+                runtimeExecutionGateway.runUserMessageWithAuthority(
+                    sessionId = sessionId,
+                    sessionTitle = sessionTitle,
+                    text = text,
+                    attachments = draftsSnapshot.map { it.attachment.toMessageAttachment() },
+                    authority = authority
+                )
+                sessionCoordinator.refreshRecentMessages(sessionId)
             } catch (t: CancellationException) {
                 throw t
             } catch (t: Throwable) {
@@ -546,8 +555,10 @@ class ChatViewModel(
     fun selectProviderConfigForEditing(configId: String) =
         providerSettingsCoordinator.selectProviderConfigForEditing(configId)
 
-    fun setActiveProviderConfig(configId: String) =
+    fun setActiveProviderConfig(configId: String) {
+        if (blockIfFamilySettingsLocked()) return
         providerSettingsCoordinator.setActiveProviderConfig(configId)
+    }
 
     private fun setActiveProviderConfigInternal(configId: String) {
         val targetId = configId.trim()
@@ -606,8 +617,10 @@ class ChatViewModel(
         }
     }
 
-    fun deleteProviderConfig(configId: String) =
+    fun deleteProviderConfig(configId: String) {
+        if (blockIfFamilySettingsLocked()) return
         providerSettingsCoordinator.deleteProviderConfig(configId)
+    }
 
     private fun deleteProviderConfigInternal(configId: String) {
         val targetId = configId.trim()
@@ -748,7 +761,10 @@ class ChatViewModel(
     fun saveSkillSettings(
         showSuccessMessage: Boolean = true,
         showErrorMessage: Boolean = true
-    ) = skillSettingsCoordinator.saveSkillSettings(showSuccessMessage, showErrorMessage)
+    ) {
+        if (blockIfFamilySettingsLocked()) return
+        skillSettingsCoordinator.saveSkillSettings(showSuccessMessage, showErrorMessage)
+    }
 
     fun refreshSkillCatalog() {
         viewModelScope.launch {
@@ -1565,12 +1581,18 @@ class ChatViewModel(
     fun saveProviderSettings(
         showSuccessMessage: Boolean = true,
         showErrorMessage: Boolean = true
-    ) = providerSettingsCoordinator.saveProviderSettings(showSuccessMessage, showErrorMessage)
+    ) {
+        if (blockIfFamilySettingsLocked()) return
+        providerSettingsCoordinator.saveProviderSettings(showSuccessMessage, showErrorMessage)
+    }
 
     fun saveToolSettings(
         showSuccessMessage: Boolean = true,
         showErrorMessage: Boolean = true
-    ) = toolSettingsCoordinator.saveToolSettings(showSuccessMessage, showErrorMessage)
+    ) {
+        if (blockIfFamilySettingsLocked()) return
+        toolSettingsCoordinator.saveToolSettings(showSuccessMessage, showErrorMessage)
+    }
 
     private fun saveSkillSettingsInternal(
         showSuccessMessage: Boolean = true,
@@ -1659,7 +1681,10 @@ class ChatViewModel(
     fun saveAgentRuntimeSettings(
         showSuccessMessage: Boolean = true,
         showErrorMessage: Boolean = true
-    ) = providerSettingsCoordinator.saveAgentRuntimeSettings(showSuccessMessage, showErrorMessage)
+    ) {
+        if (blockIfFamilySettingsLocked()) return
+        providerSettingsCoordinator.saveAgentRuntimeSettings(showSuccessMessage, showErrorMessage)
+    }
 
     private fun saveAgentRuntimeSettingsInternal(
         showSuccessMessage: Boolean = true,
@@ -1718,7 +1743,10 @@ class ChatViewModel(
     fun saveCronSettings(
         showSuccessMessage: Boolean = true,
         showErrorMessage: Boolean = true
-    ) = runtimeCoordinator.saveCronSettings(showSuccessMessage, showErrorMessage)
+    ) {
+        if (blockIfFamilySettingsLocked()) return
+        runtimeCoordinator.saveCronSettings(showSuccessMessage, showErrorMessage)
+    }
 
     private fun saveCronSettingsInternal(
         showSuccessMessage: Boolean = true,
@@ -1764,7 +1792,10 @@ class ChatViewModel(
     fun saveHeartbeatSettings(
         showSuccessMessage: Boolean = true,
         showErrorMessage: Boolean = true
-    ) = runtimeCoordinator.saveHeartbeatSettings(showSuccessMessage, showErrorMessage)
+    ) {
+        if (blockIfFamilySettingsLocked()) return
+        runtimeCoordinator.saveHeartbeatSettings(showSuccessMessage, showErrorMessage)
+    }
 
     private fun saveHeartbeatSettingsInternal(
         showSuccessMessage: Boolean = true,
@@ -1816,7 +1847,10 @@ class ChatViewModel(
     fun saveAlwaysOnSettings(
         showSuccessMessage: Boolean = true,
         showErrorMessage: Boolean = true
-    ) = runtimeCoordinator.saveAlwaysOnSettings(showSuccessMessage, showErrorMessage)
+    ) {
+        if (blockIfFamilySettingsLocked()) return
+        runtimeCoordinator.saveAlwaysOnSettings(showSuccessMessage, showErrorMessage)
+    }
 
     private fun saveAlwaysOnSettingsInternal(
         showSuccessMessage: Boolean = true,
@@ -1879,7 +1913,10 @@ class ChatViewModel(
     fun saveChannelsSettings(
         showSuccessMessage: Boolean = true,
         showErrorMessage: Boolean = true
-    ) = runtimeCoordinator.saveChannelsSettings(showSuccessMessage, showErrorMessage)
+    ) {
+        if (blockIfFamilySettingsLocked()) return
+        runtimeCoordinator.saveChannelsSettings(showSuccessMessage, showErrorMessage)
+    }
 
     private fun saveChannelsSettingsInternal(
         showSuccessMessage: Boolean = true,
@@ -1923,7 +1960,10 @@ class ChatViewModel(
     fun saveMcpSettings(
         showSuccessMessage: Boolean = true,
         showErrorMessage: Boolean = true
-    ) = runtimeCoordinator.saveMcpSettings(showSuccessMessage, showErrorMessage)
+    ) {
+        if (blockIfFamilySettingsLocked()) return
+        runtimeCoordinator.saveMcpSettings(showSuccessMessage, showErrorMessage)
+    }
 
     private fun saveMcpSettingsInternal(
         showSuccessMessage: Boolean = true,

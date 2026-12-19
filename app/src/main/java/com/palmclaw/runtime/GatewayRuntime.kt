@@ -16,6 +16,8 @@ import com.palmclaw.bus.MessageAttachmentJsonCodec
 import com.palmclaw.bus.MessageAttachmentTransferState
 import com.palmclaw.bus.MessageBus
 import com.palmclaw.family.model.Assurance
+import com.palmclaw.family.usage.UsageBlockedException
+import com.palmclaw.family.usage.UsageLease
 import com.palmclaw.family.model.FamilyElapsedClock
 import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.family.policy.DefaultCapabilityPolicy
@@ -256,7 +258,12 @@ class GatewayRuntime(
         maxRoundsProvider = { configStore.getConfig().maxToolRounds },
         toolResultMaxCharsProvider = { configStore.getConfig().toolResultMaxChars },
         memoryWindowProvider = { configStore.getConfig().memoryConsolidationWindow },
-        maxContextMessagesProvider = { configStore.getConfig().contextMessages }
+        maxContextMessagesProvider = { configStore.getConfig().contextMessages },
+        companionPromptProvider = { memberId ->
+            AppContainer.from(app).companionProfileRepository.getActiveVersion(memberId)?.let { v ->
+                com.palmclaw.companion.model.CompanionPromptArtifacts(v.userMd, v.soulMd, v.promptHash)
+            }
+        }
     )
     private val gatewayBus = MessageBus()
     private val channelGatewayLifecycle = ChannelGatewayLifecycle(
@@ -887,8 +894,15 @@ class GatewayRuntime(
         var binding: SessionChannelBinding? = null
         var failure: Throwable? = null
         var messageSentInTurn = false
+        var usageLease: UsageLease? = null
         startRemoteDeliveryTurn(normalizedSessionId)
         try {
+            if (request.authority.actor.assurance == Assurance.LOCAL_CHILD) {
+                val gate = AppContainer.from(app).familyUsageGate
+                val decision = gate.check(request.authority.actor.memberId)
+                if (!decision.allowed) throw UsageBlockedException(decision.state)
+                usageLease = gate.begin(request.authority.actor.memberId)
+            }
             binding = when (request.deliveryMode) {
                 AgentTurnDeliveryMode.UseSessionBinding -> prepareMessageToolTurnForSession(normalizedSessionId)
                 AgentTurnDeliveryMode.LocalOnly -> {
@@ -923,7 +937,15 @@ class GatewayRuntime(
                     inputAttachments = normalizedAttachments,
                     inputRole = request.inputRole,
                     authority = request.authority,
-                    turnId = request.turnId
+                    turnId = request.turnId,
+                    beforeRound = {
+                        val lease = usageLease
+                        if (lease != null) {
+                            lease.checkpoint()
+                            val d = AppContainer.from(app).familyUsageGate.check(request.authority.actor.memberId)
+                            if (!d.allowed) throw UsageBlockedException(d.state)
+                        }
+                    }
                 )
             }
             sessionRepository.touch(normalizedSessionId)
@@ -936,6 +958,7 @@ class GatewayRuntime(
                 .getOrDefault(false)
             finishMessageToolTurn()
             finishRemoteDeliveryTurn(normalizedSessionId)
+            runCatching { usageLease?.finish() }
         }
 
         val latestAssistant = messageRepository.getLatestAssistantMessage(normalizedSessionId)

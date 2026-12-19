@@ -7,12 +7,18 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.palmclaw.storage.dao.AttachmentRecordDao
+import com.palmclaw.storage.dao.CompanionDao
 import com.palmclaw.storage.dao.CronJobDao
 import com.palmclaw.storage.dao.FamilyDao
 import com.palmclaw.storage.dao.MessageDao
 import com.palmclaw.storage.dao.SessionDao
 import com.palmclaw.storage.entities.AttachmentRecordEntity
 import com.palmclaw.storage.entities.AuditEventEntity
+import com.palmclaw.storage.entities.ChildProfileEntity
+import com.palmclaw.storage.entities.CompanionProfileStateEntity
+import com.palmclaw.storage.entities.CompanionProfileVersionEntity
+import com.palmclaw.storage.entities.CompanionStyleEntity
+import com.palmclaw.storage.entities.ParentObservationNotesEntity
 import com.palmclaw.storage.entities.FamilyMemberEntity
 import com.palmclaw.storage.entities.FamilyStateEntity
 import com.palmclaw.storage.entities.GuardianAlertDestinationEntity
@@ -35,9 +41,11 @@ import java.util.UUID
         FamilyStateEntity::class, FamilyMemberEntity::class, GuardianChildLinkEntity::class, GuardianCredentialEntity::class,
         UsagePolicyEntity::class, UsageDailyEntity::class, UsageExtensionEntity::class,
         SafetySignalEntity::class, GuardianAlertDestinationEntity::class, GuardianAlertEntity::class,
-        VoiceProfileEntity::class, AuditEventEntity::class
+        VoiceProfileEntity::class, AuditEventEntity::class,
+        ChildProfileEntity::class, CompanionStyleEntity::class, ParentObservationNotesEntity::class,
+        CompanionProfileVersionEntity::class, CompanionProfileStateEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,6 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun cronJobDao(): CronJobDao
     abstract fun attachmentRecordDao(): AttachmentRecordDao
     abstract fun familyDao(): FamilyDao
+    abstract fun companionDao(): CompanionDao
 
     companion object {
         @Volatile
@@ -64,6 +73,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_4_5)
                     .addMigrations(MIGRATION_5_6)
                     .addMigrations(MIGRATION_6_7)
+                    .addMigrations(MIGRATION_7_8)
                     .build()
                     .also { INSTANCE = it }
             }
@@ -356,6 +366,18 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("""CREATE TABLE IF NOT EXISTS voice_profiles (memberId TEXT NOT NULL, modelId TEXT NOT NULL, modelVersion TEXT NOT NULL, embeddingCiphertext BLOB NOT NULL, threshold REAL NOT NULL, createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(memberId))""")
                 db.execSQL("""CREATE TABLE IF NOT EXISTS audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, atMs INTEGER NOT NULL, actorMemberId TEXT, actionCode TEXT NOT NULL, targetType TEXT, targetId TEXT, outcome TEXT NOT NULL, reasonCode TEXT, metadataJson TEXT)""")
                 db.query("PRAGMA foreign_key_check").use { cursor -> check(!cursor.moveToFirst()) { "Foreign key check failed during migration 6 to 7" } }
+            }
+        }
+
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS child_profiles (memberId TEXT NOT NULL, preferredName TEXT NOT NULL, ageYears INTEGER, gradeText TEXT, gender TEXT, languagesJson TEXT NOT NULL, interestsJson TEXT NOT NULL, favoriteThingsJson TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(memberId))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS companion_styles (memberId TEXT NOT NULL, companionName TEXT NOT NULL, archetype TEXT NOT NULL, tone TEXT NOT NULL, responseLength TEXT NOT NULL, humorLevel INTEGER NOT NULL, praiseStyle TEXT NOT NULL, supportStyle TEXT NOT NULL, avoidTopicsJson TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(memberId))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS parent_observation_notes (memberId TEXT NOT NULL, enabled INTEGER NOT NULL, energyNotes TEXT NOT NULL, stressorsJson TEXT NOT NULL, calmingStrategiesJson TEXT NOT NULL, recentChanges TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(memberId))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS companion_profile_versions (id TEXT NOT NULL, memberId TEXT NOT NULL, versionNumber INTEGER NOT NULL, profileJson TEXT NOT NULL, userMd TEXT NOT NULL, soulMd TEXT NOT NULL, promptHash TEXT NOT NULL, status TEXT NOT NULL, createdByGuardianId TEXT NOT NULL, createdAtMs INTEGER NOT NULL, PRIMARY KEY(id))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS companion_profile_state (memberId TEXT NOT NULL, activeVersionId TEXT, PRIMARY KEY(memberId))""")
+                db.query("PRAGMA foreign_key_check").use { cursor -> check(!cursor.moveToFirst()) { "Foreign key check failed during migration 7 to 8" } }
             }
         }
 
