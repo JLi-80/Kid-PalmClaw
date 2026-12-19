@@ -37,7 +37,8 @@ internal class ChatSessionCoordinator(
         val mapObservedMessagesToUi: suspend (String, List<MessageEntity>) -> List<UiMessage>,
         val resolveOnboardingConfig: () -> OnboardingConfig,
         val onSessionsObserved: () -> Unit = {},
-        val onMessagesObserved: (String) -> Unit = {}
+        val onMessagesObserved: (String) -> Unit = {},
+        val isSessionAccessible: suspend (String) -> Boolean = { true }
     )
 
     data class Actions(
@@ -112,6 +113,12 @@ internal class ChatSessionCoordinator(
     fun observeMessages(sessionId: String) {
         messagesObserveJob?.cancel()
         messagesObserveJob = scope.launch {
+            if (!dependencies.isSessionAccessible(sessionId)) {
+                stateStore.updateChatTimelineState {
+                    if (it.currentSessionId == sessionId) it.copy(messages = emptyList(), messagesLoading = false) else it
+                }
+                return@launch
+            }
             if (dependencies.currentSessionId() == sessionId) {
                 val snapshot = messageProjectionCache.snapshot(sessionId)
                 stateStore.updateChatTimelineState {
@@ -130,6 +137,7 @@ internal class ChatSessionCoordinator(
 
     suspend fun refreshRecentMessages(sessionId: String) {
         val sid = sessionId.trim().ifBlank { AppSession.LOCAL_SESSION_ID }
+        if (!dependencies.isSessionAccessible(sid)) return
         val messages = dependencies.loadRecentMessagesSource(
             sid,
             INITIAL_MESSAGE_PAGE_SIZE
@@ -186,6 +194,13 @@ internal class ChatSessionCoordinator(
             }
         }
         scope.launch {
+            if (!dependencies.isSessionAccessible(sessionId)) {
+                if (dependencies.currentSessionId() == sessionId) {
+                    stateStore.updateChatTimelineState { it.copy(messagesLoadingOlder = false) }
+                }
+                loadingOlderSessionIds -= sessionId
+                return@launch
+            }
             runCatching {
                 dependencies.loadMessagesBeforeSource(
                     sessionId,

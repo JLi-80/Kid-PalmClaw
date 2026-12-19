@@ -39,6 +39,7 @@ import com.palmclaw.family.safety.LexiconSafetyDetector
 import com.palmclaw.family.safety.SafetyPipeline
 import com.palmclaw.family.safety.SafetySignalRecorder
 import com.palmclaw.family.policy.DefaultCapabilityPolicy
+import com.palmclaw.family.policy.FamilyScopeGuard
 import com.palmclaw.cron.CronLogStore
 import com.palmclaw.cron.CronRepository
 import com.palmclaw.cron.CronService
@@ -155,6 +156,9 @@ class AppContainer(private val app: Application) {
         attachmentRecordRepository = attachmentRecordRepository,
         database = database
     )
+    val familyScopeGuard: FamilyScopeGuard = FamilyScopeGuard { sessionId ->
+        sessionRepository.getSession(sessionId)?.ownerMemberId
+    }
     val cronRepository: CronRepository = CronRepository(database.cronJobDao())
     val cronService: CronService = CronService(app, cronRepository)
     val cronLogStore: CronLogStore = CronLogStore(app)

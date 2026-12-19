@@ -227,7 +227,8 @@ class ChatViewModel(
             },
             resolveOnboardingConfig = { onboardingCoordinator.resolveSyncedOnboardingConfig() },
             onSessionsObserved = ::markStartupSessionsLoaded,
-            onMessagesObserved = ::markStartupMessagesLoaded
+            onMessagesObserved = ::markStartupMessagesLoaded,
+            isSessionAccessible = { sessionId -> environment.isSessionAccessible(sessionId) }
         ),
         actions = ChatSessionCoordinator.Actions(
             bootstrapLocalSessions = ::bootstrapLocalSessions,

@@ -7,6 +7,8 @@ import com.palmclaw.bus.MessageAttachmentSource
 import com.palmclaw.bus.MessageAttachmentTransferState
 import com.palmclaw.bus.inferMessageAttachmentSource
 import com.palmclaw.bus.normalizeMessageAttachments
+import com.palmclaw.family.model.ActorContext
+import com.palmclaw.family.policy.FamilyScopeGuard
 import com.palmclaw.storage.dao.AttachmentRecordDao
 import com.palmclaw.storage.dao.MessageDao
 import com.palmclaw.storage.entities.AttachmentRecordEntity
@@ -63,8 +65,21 @@ class AttachmentRecordRepository(
         messageDao.updateAttachmentsJson(messageId, MessageAttachmentJsonCodec.encode(normalized))
     }
 
-    suspend fun loadMessageAttachments(messageId: Long): List<MessageAttachment> {
-        return attachmentRecordDao.getByMessageId(messageId)
+    suspend fun loadMessageAttachments(messageId: Long): List<MessageAttachment> = loadMessageAttachments(messageId, null, null)
+
+    suspend fun loadMessageAttachments(
+        messageId: Long,
+        actor: ActorContext?,
+        scopeGuard: FamilyScopeGuard?
+    ): List<MessageAttachment> {
+        val rows = attachmentRecordDao.getByMessageId(messageId)
+        if (actor != null) {
+            val guard = scopeGuard ?: throw SecurityException("FamilyScopeGuard is required for actor-scoped attachment reads")
+            val sessionId = rows.firstOrNull()?.sessionId ?: messageDao.getById(messageId)?.sessionId
+                ?: throw SecurityException("Attachment owner session not found")
+            guard.requireOwned(sessionId, actor)
+        }
+        return rows
             .map { entity ->
                 MessageAttachment(
                     kind = decodeKind(entity.kind),

@@ -45,6 +45,11 @@ internal class ChatViewModelEnvironment(
     fun familyCachedChildId(): String? = container.familyRepository.activeChildIdCached()
     fun familyDefaultSessionId(): String = familyCachedChildId()?.let { com.palmclaw.family.data.FamilySessionIds.forChild(it) } ?: AppSession.LOCAL_SESSION_ID
     fun familyModeEnabledCached(): Boolean = container.familyRepository.isFamilyModeEnabledCached()
+    suspend fun isSessionAccessible(sessionId: String): Boolean {
+        if (!container.familyRepository.isFamilyModeEnabledCached()) return true
+        val child = container.familyRepository.activeChildIdCached() ?: return false
+        return container.sessionRepository.getSession(sessionId)?.ownerMemberId == child
+    }
 
     /** Family mode defaults to child authority; pre-family installs keep the legacy owner path. */
     val familyAuthorityProvider: suspend () -> TurnAuthority = {
