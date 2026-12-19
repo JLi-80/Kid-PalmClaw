@@ -94,3 +94,10 @@
 - `FamilyRepository.setMemberActive` 落地成员启停。
 - `GuardianCenterActivity` 新增「成员管理（需再次验证）」面板：再次输入当前家长 PIN 后才显示「添加另一位家长」表单（称呼 + PIN）。
 - 新单测 `FamilyMemberAdminServiceTest`：管理员 grant 可添加第二位家长并设置 PIN / 连接孩子；默认 grant 与孩子身份被拒；OWNER_GUARDIAN 受保护。
+
+## 2026-12-19 监护人名排除与公共求助提示
+
+- `GuardianAlertDispatcher.dispatch(signal, sourceText)`：若文本包含某位 guardian 的 displayName（忽略大小写与空格），该 guardian 不创建 local/destination alert，其他 guardian 照常；`SafetyPipeline.inspect` 把 `request.text` 传进去。
+- `SafetyPipeline.confirmationText` 追加公共求助提示：「如果不想联系家人，也可以找其他可信任的大人（老师、邻居等）或拨打当地紧急服务。」
+- 新单测：`GuardianAlertDispatcherTest` 覆盖点名排除、唯一 guardian 被点名时无收件人、大小写/空格匹配。
+- 局限：目前按 displayName 字面匹配——若家长的 displayName 不是孩子口中的称谓（如填「张伟」而文本说「爸爸」），仍需后续称谓字段支持。

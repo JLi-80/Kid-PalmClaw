@@ -69,14 +69,23 @@ class GuardianAlertDispatcher(
 ) {
     private val mutex = Mutex()
 
-    /** Creates one local alert per active guardian and optional destination rows, then delivers. */
-    suspend fun dispatch(signal: SafetySignalEntity): Int = mutex.withLock {
+    /**
+     * Creates one local alert per active guardian and optional destination rows, then delivers.
+     * A guardian explicitly named in [sourceText] (e.g. "爸爸打我") is excluded from this alert;
+     * callers should also surface the public-help hint from SafetyPipeline.confirmationText().
+     */
+    suspend fun dispatch(signal: SafetySignalEntity, sourceText: String = signal.evidenceQuote): Int = mutex.withLock {
         if (signal.severity == SafetySeverity.REVIEW.name) return@withLock 0
         val covered = store.getAlertsForSignal(signal.id)
             .map { it.guardianId to it.destinationId }
             .toMutableSet()
+        val guardianIds = store.getGuardianIdsForChild(signal.childId)
+        val excluded = guardianIds.filter { id ->
+            textMentionsGuardian(sourceText, store.getMemberDisplayName(id))
+        }.toSet()
         var created = 0
-        for (guardianId in store.getGuardianIdsForChild(signal.childId)) {
+        for (guardianId in guardianIds) {
+            if (guardianId in excluded) continue
             if (covered.add(guardianId to null)) {
                 val alert = GuardianAlertEntity(
                     id = UUID.randomUUID().toString(),
@@ -170,6 +179,12 @@ class GuardianAlertDispatcher(
     }
 
     companion object {
+        /** True when the source text contains the guardian display name (whitespace/case insensitive). */
+        fun textMentionsGuardian(text: String, displayName: String?): Boolean {
+            val name = displayName?.trim()?.lowercase()?.replace(" ", "").orEmpty()
+            if (name.isEmpty()) return false
+            return text.lowercase().replace(" ", "").contains(name)
+        }
         val DEFAULT_RETRY_BACKOFF_MS: List<Long> = listOf(30_000L, 120_000L, 600_000L, 3_600_000L)
         const val DEFAULT_MAX_ATTEMPTS = 5
         const val STATUS_PENDING = "PENDING"

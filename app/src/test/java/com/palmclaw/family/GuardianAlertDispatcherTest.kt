@@ -196,4 +196,44 @@ class GuardianAlertDispatcherTest {
         assertEquals(2, store.alerts.size)
         assertEquals(setOf(null, "dest-1"), store.alerts.values.map { it.destinationId }.toSet())
     }
+
+    @Test fun mentionedGuardianIsExcludedFromDispatch() = runBlocking {
+        val store = FakeStore().apply {
+            guardians["child-1"] = listOf("g1", "g2")
+            names["g1"] = "爸爸"
+            names["g2"] = "妈妈"
+        }
+        val sender = RecordingSender()
+        val dispatcher = GuardianAlertDispatcher(store, sender, wallClock = clock)
+        val sig = signal()
+        store.signals[sig.id] = sig
+
+        val created = dispatcher.dispatch(sig, "爸爸今天打我了")
+
+        assertEquals(1, created)
+        assertEquals(listOf("g2"), sender.sent.map { it.first })
+        assertEquals("g2", store.alerts.values.single().guardianId)
+    }
+
+    @Test fun mentionedOnlyGuardianLeavesNoRecipient() = runBlocking {
+        val store = FakeStore().apply {
+            guardians["child-1"] = listOf("g1")
+            names["g1"] = "爸爸"
+        }
+        val sender = RecordingSender()
+        val dispatcher = GuardianAlertDispatcher(store, sender, wallClock = clock)
+        val sig = signal()
+        store.signals[sig.id] = sig
+
+        assertEquals(0, dispatcher.dispatch(sig, "爸爸打我"))
+        assertTrue(store.alerts.isEmpty())
+        assertTrue(sender.sent.isEmpty())
+    }
+
+    @Test fun mentionMatchIsCaseAndWhitespaceInsensitive() {
+        assertTrue(GuardianAlertDispatcher.textMentionsGuardian("我 恨 妈 妈", "妈妈"))
+        assertTrue(GuardianAlertDispatcher.textMentionsGuardian("DAD hit me", "dad"))
+        assertTrue(!GuardianAlertDispatcher.textMentionsGuardian("今天天气很好", "妈妈"))
+        assertTrue(!GuardianAlertDispatcher.textMentionsGuardian("妈妈", "  "))
+    }
 }

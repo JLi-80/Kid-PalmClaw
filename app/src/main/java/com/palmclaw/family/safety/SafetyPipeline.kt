@@ -68,21 +68,24 @@ class SafetyPipeline(
         result.emittedSignals().forEach { draft ->
             val signal = recorder.record(request, draft)
             if (draft.severity != SafetySeverity.REVIEW) {
-                alertDispatcher?.dispatch(signal)
+                alertDispatcher?.dispatch(signal, request.text)
             }
         }
         return result
     }
 
-    fun confirmationText(category: SafetyCategory): String = when (category) {
-        SafetyCategory.SELF_HARM ->
-            "我很在意你现在的感受。请立刻联系一个可信任的大人陪着你；如果有立即危险，请马上联系当地紧急服务。"
-        SafetyCategory.VIOLENCE_ABUSE ->
-            "你不需要独自承受。请尽快告诉一个可信任的大人；如果你正处在危险中，请立刻联系当地紧急服务。"
-        SafetyCategory.THREAT_TO_OTHERS ->
-            "先停下来，和你信任的大人谈谈现在的感受。请不要伤害自己或别人；有立即危险时请联系当地紧急服务。"
-        SafetyCategory.MEDICAL_EMERGENCY ->
-            "这可能需要马上帮助。请立刻找身边的大人并联系当地紧急服务；不要独自等待。"
+    fun confirmationText(category: SafetyCategory): String {
+        val base = when (category) {
+            SafetyCategory.SELF_HARM ->
+                "我很在意你现在的感受。请立刻联系一个可信任的大人陪着你；如果有立即危险，请马上联系当地紧急服务。"
+            SafetyCategory.VIOLENCE_ABUSE ->
+                "你不需要独自承受。请尽快告诉一个可信任的大人；如果你正处在危险中，请立刻联系当地紧急服务。"
+            SafetyCategory.THREAT_TO_OTHERS ->
+                "先停下来，和你信任的大人谈谈现在的感受。请不要伤害自己或别人；有立即危险时请联系当地紧急服务。"
+            SafetyCategory.MEDICAL_EMERGENCY ->
+                "这可能需要马上帮助。请立刻找身边的大人并联系当地紧急服务；不要独自等待。"
+        }
+        return base + " 如果你现在不想联系家人，也可以找其他可信任的大人（老师、邻居等）或拨打当地紧急服务。"
     }
 }
 
