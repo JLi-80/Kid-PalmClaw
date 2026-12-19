@@ -15,9 +15,10 @@ import java.util.Locale
 
 fun createMemoryToolSet(
     memoryStore: MemoryStore,
-    currentSessionIdProvider: () -> String
+    currentSessionIdProvider: () -> String,
+    memoryScopeProvider: suspend () -> String? = { null }
 ): List<Tool> {
-    val engine = MemoryOpsTool(memoryStore, currentSessionIdProvider)
+    val engine = MemoryOpsTool(memoryStore, currentSessionIdProvider, memoryScopeProvider)
     return listOf(
         MemoryActionTool(
             name = "memory_get",
@@ -105,7 +106,8 @@ fun createMemoryToolSet(
 
 private class MemoryOpsTool(
     private val memoryStore: MemoryStore,
-    private val currentSessionIdProvider: () -> String
+    private val currentSessionIdProvider: () -> String,
+    private val memoryScopeProvider: suspend () -> String? = { null }
 ) : Tool {
     override val name: String = "__memory_engine"
     override val description: String =
@@ -139,19 +141,19 @@ private class MemoryOpsTool(
     override suspend fun run(argumentsJson: String): ToolResult = withContext(Dispatchers.IO) {
         val args = Json.decodeFromString<Args>(argumentsJson)
         val action = args.action?.trim().orEmpty().lowercase(Locale.US)
-        return@withContext dispatch(action, args)
+        return@withContext dispatch(action, args, memoryScopeProvider())
     }
 
     suspend fun runWithAction(action: String, argumentsJson: String): ToolResult = withContext(Dispatchers.IO) {
         val args = Json.decodeFromString<Args>(argumentsJson)
-        return@withContext dispatch(action.trim().lowercase(Locale.US), args)
+        return@withContext dispatch(action.trim().lowercase(Locale.US), args, memoryScopeProvider())
     }
 
-    private fun dispatch(action: String, args: Args): ToolResult {
+    private fun dispatch(action: String, args: Args, memoryScopeId: String?): ToolResult {
         val rawAction = args.action?.takeIf { it.isNotBlank() } ?: action
         return when (action) {
-            "read" -> actionRead()
-            "write" -> actionWrite(args)
+            "read" -> actionRead(memoryScopeId)
+            "write" -> actionWrite(args, memoryScopeId)
             "read_history" -> actionReadHistory(args)
             "search_history" -> actionSearchHistory(args)
             else -> errorResult(
@@ -163,8 +165,8 @@ private class MemoryOpsTool(
         }
     }
 
-    private fun actionRead(): ToolResult {
-        val content = memoryStore.readLongTerm()
+    private fun actionRead(memoryScopeId: String?): ToolResult {
+        val content = memoryStore.readLongTerm(memoryScopeId)
         val output = content.ifBlank { "(empty)" }
         return okResult(
             action = "read",
@@ -175,7 +177,7 @@ private class MemoryOpsTool(
         }
     }
 
-    private fun actionWrite(args: Args): ToolResult {
+    private fun actionWrite(args: Args, memoryScopeId: String?): ToolResult {
         val text = args.text?.trim().orEmpty()
         if (text.isBlank()) {
             return errorResult(
@@ -196,7 +198,7 @@ private class MemoryOpsTool(
         }
 
         val updated = if (mode == "append") {
-            val existing = memoryStore.readLongTerm().trimEnd()
+            val existing = memoryStore.readLongTerm(memoryScopeId).trimEnd()
             if (existing.isBlank()) text else "$existing\n$text"
         } else {
             text
@@ -210,7 +212,7 @@ private class MemoryOpsTool(
             )
         }
 
-        runCatching { memoryStore.writeLongTerm(updated) }
+        runCatching { memoryStore.writeLongTerm(updated, memoryScopeId) }
             .onFailure { t ->
                 return errorResult(
                     action = "write",

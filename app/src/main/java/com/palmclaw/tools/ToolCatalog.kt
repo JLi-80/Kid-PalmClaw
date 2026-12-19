@@ -59,7 +59,8 @@ internal fun buildCoreTools(
     memoryStore: MemoryStore,
     currentSessionIdProvider: () -> String,
     sessionWorkspaceManager: SessionWorkspaceManager,
-    searchSettingsProvider: () -> SearchProviderRuntimeConfig = { SearchProviderRuntimeConfig() }
+    searchSettingsProvider: () -> SearchProviderRuntimeConfig = { SearchProviderRuntimeConfig() },
+    memoryScopeProvider: suspend () -> String? = { null }
 ): MutableList<Tool> {
     val client = OkHttpClient.Builder()
         .callTimeout(60, TimeUnit.SECONDS)
@@ -85,7 +86,7 @@ internal fun buildCoreTools(
         addAll(createSummarizeToolSet(context, client, pathResolver))
         addAll(createWeatherToolSet(client))
         addAll(createFileToolSet(context, pathResolver))
-        addAll(createMemoryToolSet(memoryStore, currentSessionIdProvider))
+        addAll(createMemoryToolSet(memoryStore, currentSessionIdProvider, memoryScopeProvider))
         add(WorkspaceGetTool(sessionWorkspaceManager, currentSessionIdProvider))
     }
 }

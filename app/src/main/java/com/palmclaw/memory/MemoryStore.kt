@@ -21,12 +21,15 @@ class MemoryStore(context: Context) {
         ensureLongTermFileExists()
     }
 
-    fun readLongTerm(): String {
-        return if (longTermFile.exists()) longTermFile.readText(Charsets.UTF_8) else ""
+    fun readLongTerm(scopeId: String? = null): String {
+        val file = longTermFileFor(scopeId)
+        return if (file.exists()) file.readText(Charsets.UTF_8) else ""
     }
 
-    fun writeLongTerm(content: String) {
-        longTermFile.writeText(content, Charsets.UTF_8)
+    fun writeLongTerm(content: String, scopeId: String? = null) {
+        val file = longTermFileFor(scopeId)
+        file.parentFile?.mkdirs()
+        file.writeText(content, Charsets.UTF_8)
     }
 
     fun appendHistory(sessionId: String, entry: String) {
@@ -142,6 +145,15 @@ class MemoryStore(context: Context) {
             return
         }
         longTermFile.writeText(template + "\n", Charsets.UTF_8)
+    }
+
+    private fun longTermFileFor(scopeId: String?): File {
+        val clean = scopeId?.trim().orEmpty()
+        if (clean.isBlank()) return longTermFile
+        return File(File(memoryDir, "members"), sanitizeSessionId(clean)).let { dir ->
+            dir.mkdirs()
+            File(dir, GLOBAL_MEMORY_FILE_NAME)
+        }
     }
 
     private fun historyFileForSession(sessionId: String): File {

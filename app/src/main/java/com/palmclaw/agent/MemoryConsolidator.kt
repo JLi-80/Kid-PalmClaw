@@ -31,7 +31,7 @@ class MemoryConsolidator(
         return endExclusive > safeLast
     }
 
-    suspend fun consolidateIfNeeded(sessionId: String, memoryWindow: Int): ConsolidationResult {
+    suspend fun consolidateIfNeeded(sessionId: String, memoryWindow: Int, memoryScopeId: String? = null): ConsolidationResult {
         val all = repository.getMessages(sessionId)
         val keepCount = normalizeMemoryWindow(memoryWindow) / 2
         if (all.size <= keepCount) return ConsolidationResult.Noop
@@ -54,7 +54,7 @@ class MemoryConsolidator(
             return ConsolidationResult.Noop
         }
 
-        val currentMemory = memoryStore.readLongTerm()
+        val currentMemory = memoryStore.readLongTerm(memoryScopeId)
         val prompt = """
             Process this conversation and call the save_memory tool with your consolidation.
 
@@ -98,7 +98,7 @@ class MemoryConsolidator(
                 memoryStore.appendHistory(sessionId, historyEntry)
             }
             if (memoryUpdate.isNotBlank() && memoryUpdate != currentMemory) {
-                memoryStore.writeLongTerm(memoryUpdate)
+                memoryStore.writeLongTerm(memoryUpdate, memoryScopeId)
             }
             memoryStore.setLastConsolidatedIndex(sessionId, endExclusive)
             Log.d(TAG, "Memory consolidation done, session=$sessionId, upTo=$endExclusive")

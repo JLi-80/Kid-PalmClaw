@@ -72,6 +72,9 @@ class AgentLoop(
         beforeRound: (suspend () -> Unit)? = null
     ) = withContext(sessionContext(sessionId)) {
         var cancelled = false
+        val memoryScopeId = if (authority.actor.assurance == com.palmclaw.family.model.Assurance.LOCAL_CHILD) {
+            authority.actor.memberId
+        } else null
         try {
             val normalizedRole = inputRole.trim().ifBlank { "user" }
             if (appendInputMessage) {
@@ -120,7 +123,8 @@ class AgentLoop(
                     toolSpec = toolSpec,
                     activeSkillsContent = activeSkillsContent,
                     skillsSummary = skillsSummary,
-                    systemPolicyTemplate = systemPolicyTemplate
+                    systemPolicyTemplate = systemPolicyTemplate,
+                    memoryScopeId = memoryScopeId
                 ) ?: run {
                     logWarn("non-stream turn failed; stop loop")
                     return@withContext
@@ -187,7 +191,7 @@ class AgentLoop(
             return@withContext
         } finally {
             if (!cancelled) {
-                scheduleBackgroundConsolidation(sessionId)
+                scheduleBackgroundConsolidation(sessionId, memoryScopeId)
             }
         }
     }
@@ -205,10 +209,11 @@ class AgentLoop(
         toolSpec: List<ToolSpec>,
         activeSkillsContent: String,
         skillsSummary: String,
-        systemPolicyTemplate: String?
+        systemPolicyTemplate: String?,
+        memoryScopeId: String? = null
     ): AssistantTurn? {
         val history = repository.getMessages(sessionId)
-        val longTermMemory = memoryStore.readLongTerm()
+        val longTermMemory = memoryStore.readLongTerm(memoryScopeId)
         val llmMessages = contextBuilder.build(
             sessionId = sessionId,
             messages = history,
@@ -307,7 +312,7 @@ class AgentLoop(
         return sections.joinToString("\n\n---\n\n")
     }
 
-    private fun scheduleBackgroundConsolidation(sessionId: String) {
+    private fun scheduleBackgroundConsolidation(sessionId: String, memoryScopeId: String? = null) {
         val existing = synchronized(consolidationGuard) { consolidationJobs[sessionId] }
         if (existing?.isActive == true) return
 
@@ -323,7 +328,7 @@ class AgentLoop(
                 if (unconsolidated < memoryWindow) return@withLock
                 val hasPending = memoryConsolidator.hasPendingConsolidation(sessionId, memoryWindow)
                 if (!hasPending) return@withLock
-                when (val result = memoryConsolidator.consolidateIfNeeded(sessionId, memoryWindow)) {
+                when (val result = memoryConsolidator.consolidateIfNeeded(sessionId, memoryWindow, memoryScopeId)) {
                     is MemoryConsolidator.ConsolidationResult.Updated -> {
                         logInfo("memory consolidation updated long-term memory")
                     }

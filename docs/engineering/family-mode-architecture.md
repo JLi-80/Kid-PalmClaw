@@ -40,3 +40,8 @@
 - 只过滤 session list；MessageRepository/附件/MemoryStore/workspace 的 `FamilyScopeGuard` 尚未全接；`MemoryStore` 路径未按 member 分。
 - Companion v8 的仓库层未加入 Room instrumented 实际运行；wizard 只覆盖 core 字段，缺家长观察子步骤、草稿/版本列表/回滚 UI、LLM suggest。
 - 其余上一期未完成仍存在：slimming 未物理移出，voice/alert/多家长 UI 未做。
+## 0820 后续施工
+
+- Gateway runUserMessage 的 authority 改为 nullable：家庭模式下 null 直接抛 FAMILY_AUTHORITY_REQUIRED，未启用家庭模式才 fallback system。
+- MemoryStore 加可选 scopeId -> memory/members/<id>/MEMORY.md；AgentLoop/Consolidator 对孩子传 memberId；memory tools context 通过 session owner 取 scope。
+- 仍需补：附件/workspace 全链路、其他 ConfigStore 直写点、正式的 scope 单元测试；这些未提交。

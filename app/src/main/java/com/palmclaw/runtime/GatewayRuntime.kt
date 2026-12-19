@@ -190,6 +190,10 @@ class GatewayRuntime(
                 ?.ifBlank { null }
                 ?: AppSession.LOCAL_SESSION_ID
         },
+        memoryScopeProvider = {
+            val sid = AgentLoop.currentSessionId() ?: AppSession.LOCAL_SESSION_ID
+            sessionRepository.getSession(sid)?.ownerMemberId
+        },
         sessionWorkspaceManager = workspaceManager,
         searchSettingsProvider = {
             val config = configStore.getConfig()
@@ -517,9 +521,15 @@ class GatewayRuntime(
         sessionTitle: String,
         text: String,
         attachments: List<MessageAttachment> = emptyList(),
-        authority: TurnAuthority = TurnAuthority.system(),
+        authority: TurnAuthority? = null,
         turnId: String? = null
     ) {
+        val resolvedAuthority = authority ?: run {
+            if (AppContainer.from(app).familyRepository.isFamilyModeEnabled()) {
+                throw IllegalStateException("FAMILY_AUTHORITY_REQUIRED: no actor supplied for this turn")
+            }
+            TurnAuthority.system()
+        }
         val normalizedSessionId = normalizeSessionId(sessionId)
         val execution = executeAgentTurn(
             AgentTurnRequest(
@@ -529,7 +539,7 @@ class GatewayRuntime(
                 inputAttachments = attachments,
                 deliveryMode = AgentTurnDeliveryMode.UseSessionBinding,
                 requireExistingSession = normalizedSessionId != AppSession.LOCAL_SESSION_ID,
-                authority = authority,
+                authority = resolvedAuthority,
                 turnId = turnId
             )
         )
