@@ -178,6 +178,7 @@ dependencies {
     androidTestImplementation("androidx.room:room-testing:2.8.4")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("io.modelcontextprotocol:kotlin-sdk-client:0.10.0")

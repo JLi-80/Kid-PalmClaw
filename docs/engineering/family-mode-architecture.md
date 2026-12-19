@@ -126,3 +126,10 @@
 - `SpeechTranscriber` / `UnavailableSpeechTranscriber`；`OpenAiCompatibleSpeechTranscriber` + `VoiceTranscriptionHttpTransport`：multipart 上传 `voice.wav` 到 `/audio/transcriptions`，Bearer apiKey 可选，未配置或失败返回 null（调用方据此禁用语音按钮）。
 - 新单测 `VoiceCaptureAudioTest`：PCM 往返、静音裁剪、WAV 头、multipart 请求与解析、未配置/错误返回 null。
 - 仍未做：WeSpeaker ONNX 嵌入实现、家长中心声纹注册 UI、语音入口接线、转写配置项。
+
+## 2026-12-19 ONNX 声纹嵌入与模型完整性
+
+- 新增 `VoiceModelSpec`（modelId / modelVersion / expectedSha256 / inputName / outputName）与 `VoiceModelIntegrity`（SHA-256 校验）。
+- 新增 `OnnxVoiceEmbeddingExtractor`（Android ONNX Runtime 1.20.0，`onnxruntime-android` 依赖）：模型字节先过 SHA-256，校验失败/缺失返回 null；`OrtSession` 懒加载；把 16 kHz 波形作为 [1,N] 输入张量，取 outputName 输出为 embedding。
+- 新单测 `VoiceModelIntegrityTest`：已知 SHA-256 向量、校验失败 fail-closed。
+- 仍未做：家长中心声纹注册 UI、语音入口接线、转写配置 UI、WeSpeaker 权重资产与 fbank 特征契约。
