@@ -117,3 +117,12 @@
 - `VoiceEmbeddingExtractor` 接口留给 WeSpeaker ONNX 实现（本轮仍是接口，无模型）。
 - 新单测 `VoiceIdentityServiceTest`：无效 grant、质量/一致性拒绝、模板归一化、接受/歧义/低质量、无模板不匹配。
 - 仍未做：ONNX 推理实现、AudioRecord 采集与 VAD、OpenAI-compatible ASR、家长中心注册 UI。
+
+## 2026-12-19 语音采集与转写适配
+
+- `VoicePcmCodec`：Android 16-bit little-endian PCM ↔ [-1,1] float 样本互转；`VoiceSilenceTrimmer`：20ms 帧 RMS 阈值 + 100ms padding 的静音裁剪。
+- `VoiceCaptureController`：AudioRecord 16 kHz / 16-bit / mono 内存采集，最长 60 秒，无需写入文件；无 RECORD_AUDIO 权限时 start() 返回 false。
+- `VoiceWavEncoder`：RIFF/WAVE 44 字节头 + PCM 编码。
+- `SpeechTranscriber` / `UnavailableSpeechTranscriber`；`OpenAiCompatibleSpeechTranscriber` + `VoiceTranscriptionHttpTransport`：multipart 上传 `voice.wav` 到 `/audio/transcriptions`，Bearer apiKey 可选，未配置或失败返回 null（调用方据此禁用语音按钮）。
+- 新单测 `VoiceCaptureAudioTest`：PCM 往返、静音裁剪、WAV 头、multipart 请求与解析、未配置/错误返回 null。
+- 仍未做：WeSpeaker ONNX 嵌入实现、家长中心声纹注册 UI、语音入口接线、转写配置项。
