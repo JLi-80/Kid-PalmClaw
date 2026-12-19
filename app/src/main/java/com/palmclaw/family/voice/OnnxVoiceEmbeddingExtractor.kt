@@ -34,7 +34,8 @@ object VoiceModelIntegrity {
  */
 class OnnxVoiceEmbeddingExtractor(
     private val modelBytesProvider: () -> ByteArray?,
-    private val spec: VoiceModelSpec
+    private val spec: VoiceModelSpec,
+    private val featureExtractor: VoiceFeatureExtractor = RawWaveformFeatureExtractor
 ) : VoiceEmbeddingExtractor {
     private val environment: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
     private var session: OrtSession? = null
@@ -45,11 +46,13 @@ class OnnxVoiceEmbeddingExtractor(
         if (clip.samples.isEmpty()) return null
         return try {
             val active = session ?: createSession(modelBytes).also { session = it }
-            val inputBuffer = FloatBuffer.wrap(clip.samples)
+            val matrix = featureExtractor.extract(clip.samples)
+            if (matrix.frames <= 0 || matrix.features <= 0 || matrix.values.isEmpty()) return null
+            val inputBuffer = FloatBuffer.wrap(matrix.values)
             OnnxTensor.createTensor(
                 environment,
                 inputBuffer,
-                longArrayOf(1, clip.samples.size.toLong())
+                longArrayOf(1, matrix.frames.toLong(), matrix.features.toLong())
             ).use { input ->
                 active.run(mapOf(spec.inputName to input)).use { result ->
                     val value = result.get(spec.outputName).orElse(null) as? OnnxTensor ?: return null

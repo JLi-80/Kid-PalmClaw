@@ -156,3 +156,11 @@
 - 保存走 `voiceIdentityService.enroll(child.id, grant, clips)`，成功清空样本并刷新已保存模板数；失败显示 `VoiceEnrollmentResult.reason`。
 - 当前 `voiceIdentityService` 使用 `UnconfiguredVoiceEmbeddingExtractor`，在 WeSpeaker ONNX 模型资产接入前会显示 `embedding_failed`，不会伪造成功。
 - 未新增单测（UI 面）；仍待：WeSpeaker 模型资产 / fbank 特征、kid 物理瘦身。
+
+## 2026-12-19 声纹特征与模型资产装载
+
+- 新增 `VoiceFeatureMatrix` / `VoiceFeatureExtractor`: `RawWaveformFeatureExtractor`（默认 [1,N]）与 `VoiceFbankExtractor`（25ms 窗 / 10ms 步 / 512 FFT / 80 mel，log-mel，纯 Kotlin）。
+- `OnnxVoiceEmbeddingExtractor` 接受 `featureExtractor`，张量形状改为 [1, frames, features]。
+- 新增 `VoiceModelAssetLoader`：从 `filesDir/voice/wespeaker_resnet.onnx` + `wespeaker_resnet.sha256` 读取模型，校验 64 hex sha；缺失时返回 null，AppContainer 回退 `UnconfiguredVoiceEmbeddingExtractor`（fail-closed）。
+- 新单测 `VoiceFeatureExtractorTest`：1s 440Hz 正弦帧矩阵、静音/短输入、Raw 契约。
+- 仍未做：把实际 WeSpeaker 权重放进 filesDir（需要用户/发布提供）、kid 物理瘦身。

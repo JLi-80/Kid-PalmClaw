@@ -59,6 +59,7 @@ import com.palmclaw.family.voice.RoomVoiceTemplateStore
 import com.palmclaw.family.voice.SpeechTranscriber
 import com.palmclaw.family.voice.UnconfiguredVoiceEmbeddingExtractor
 import com.palmclaw.family.voice.VoiceIdentityService
+import com.palmclaw.family.voice.VoiceModelAssetLoader
 import com.palmclaw.family.voice.VoiceTranscriptionSettingsStore
 import com.palmclaw.cron.CronLogStore
 import com.palmclaw.cron.CronRepository
@@ -202,9 +203,10 @@ class AppContainer(private val app: Application) {
     val speechTranscriber: SpeechTranscriber = OpenAiCompatibleSpeechTranscriber(
         configProvider = { voiceTranscriptionSettings.load() }
     )
+    val voiceModelAssetLoader: VoiceModelAssetLoader = VoiceModelAssetLoader(app)
     val voiceIdentityService: VoiceIdentityService = VoiceIdentityService(
         store = voiceTemplateStore,
-        extractor = UnconfiguredVoiceEmbeddingExtractor,
+        extractor = voiceModelAssetLoader.load() ?: UnconfiguredVoiceEmbeddingExtractor,
         authManager = guardianAuthManager
     )
     val companionProfileRepository: CompanionProfileRepository = CompanionProfileRepository(
