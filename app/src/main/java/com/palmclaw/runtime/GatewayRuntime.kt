@@ -267,6 +267,16 @@ class GatewayRuntime(
             AppContainer.from(app).companionProfileRepository.getActiveVersion(memberId)?.let { v ->
                 com.palmclaw.companion.model.CompanionPromptArtifacts(v.userMd, v.soulMd, v.promptHash)
             }
+        },
+        assistantOutputSafetyGate = { childId, sessionId, text ->
+            val pipeline = AppContainer.from(app).familySafetyPipeline
+            val result = pipeline.inspect(
+                SafetyCheckRequest(childId = childId, sessionId = sessionId, messageId = null,
+                    text = text, isAssistantOutput = true)
+            )
+            result.emittedSignals().firstOrNull { it.severity == SafetySeverity.CRITICAL }?.let {
+                pipeline.confirmationText(it.category)
+            }
         }
     )
     private val gatewayBus = MessageBus()

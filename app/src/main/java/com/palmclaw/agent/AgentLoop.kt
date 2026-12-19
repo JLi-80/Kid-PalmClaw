@@ -51,7 +51,8 @@ class AgentLoop(
     private val toolResultMaxCharsProvider: () -> Int = { AppLimits.DEFAULT_TOOL_RESULT_MAX_CHARS },
     private val memoryWindowProvider: () -> Int = { AppLimits.DEFAULT_MEMORY_CONSOLIDATION_WINDOW },
     private val maxContextMessagesProvider: () -> Int = { AppLimits.DEFAULT_CONTEXT_MESSAGES },
-    private val companionPromptProvider: (suspend (String) -> CompanionPromptArtifacts?)? = null
+    private val companionPromptProvider: (suspend (String) -> CompanionPromptArtifacts?)? = null,
+    private val assistantOutputSafetyGate: (suspend (String, String, String) -> String?)? = null
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -256,27 +257,32 @@ class AgentLoop(
         )
 
         val rawContent = response.assistant.content
-        if (rawContent.isBlank() && parsedToolCalls.isEmpty()) {
+        val safetyReplacement = if (memoryScopeId != null && rawContent.isNotBlank()) {
+            assistantOutputSafetyGate?.invoke(memoryScopeId, sessionId, rawContent)
+        } else null
+        val safeToolCalls = if (safetyReplacement != null) emptyList() else parsedToolCalls
+        if (rawContent.isBlank() && safeToolCalls.isEmpty()) {
             repository.appendAssistantMessage(sessionId, "[Error] Empty assistant response.")
             logWarn("empty assistant response without tool call")
             return null
         }
 
         val persistedContent = when {
+            safetyReplacement != null -> safetyReplacement
             rawContent.isNotBlank() -> rawContent
-            parsedToolCalls.isNotEmpty() -> "[tool call]"
+            safeToolCalls.isNotEmpty() -> "[tool call]"
             else -> ""
         }
 
         repository.appendAssistantMessage(
             sessionId = sessionId,
             content = persistedContent,
-            toolCallJson = toolCallJson
+            toolCallJson = if (safetyReplacement != null) null else toolCallJson
         )
         logInfo(
-            "assistant saved; chars=${persistedContent.length}, toolCalls=${parsedToolCalls.size}"
+            "assistant saved; chars=${persistedContent.length}, toolCalls=${safeToolCalls.size}"
         )
-        return AssistantTurn(parsedToolCalls = parsedToolCalls)
+        return AssistantTurn(parsedToolCalls = safeToolCalls)
     }
 
     private fun truncateToolResult(raw: String, maxChars: Int): String {
