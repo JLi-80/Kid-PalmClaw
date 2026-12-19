@@ -43,6 +43,7 @@ import com.palmclaw.family.model.MemberRole
 import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.family.usage.RoomUsagePolicyStore
 import com.palmclaw.family.usage.UsagePolicy
+import com.palmclaw.storage.entities.CompanionProfileVersionEntity
 import com.palmclaw.storage.entities.FamilyMemberEntity
 import com.palmclaw.ui.theme.PalmClawTheme
 import kotlinx.coroutines.launch
@@ -155,7 +156,14 @@ private fun UnlockedCenter(
     var used by remember { mutableStateOf(0L) }
     var note by remember { mutableStateOf<String?>(null) }
     var builderOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(child?.id) { if (child != null) used = container.usageLedger.getUsedMs(child.id, LocalDate.now()) }
+    var versions by remember(child?.id) { mutableStateOf<List<CompanionProfileVersionEntity>>(emptyList()) }
+    var versionRefresh by remember { mutableStateOf(0) }
+    LaunchedEffect(child?.id, versionRefresh) {
+        if (child != null) {
+            used = container.usageLedger.getUsedMs(child.id, LocalDate.now())
+            versions = container.companionProfileRepository.listVersions(child.id)
+        }
+    }
     Text("已解锁：${members.firstOrNull { it.id == grant.memberId }?.displayName ?: "家长"}")
     Text("成员：${members.joinToString("、") { it.displayName + "(" + it.role.lowercase() + ")" }}")
     if (child != null) {
@@ -177,7 +185,30 @@ private fun UnlockedCenter(
         Button(onClick = { builderOpen = !builderOpen }) {
             Text(if (builderOpen) "收起伙伴设定" else "伙伴设定：和孩子一起选一个小伙伴")
         }
-        if (builderOpen) CompanionBuilderPanel(container, grant, child, members)
+        if (builderOpen) CompanionBuilderPanel(container, grant, child, members) { versionRefresh++ }
+        if (versions.isNotEmpty()) {
+            Text("伙伴设定版本：")
+            val active = versions.firstOrNull { it.status == "APPROVED" }?.id
+            versions.take(5).forEach { version ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("v${version.versionNumber} · ${version.promptHash.take(8)}")
+                    if (version.id != active) {
+                        Button(onClick = {
+                            scope.launch {
+                                val guardian = members.first { it.id == grant.memberId }
+                                val role = runCatching { MemberRole.valueOf(guardian.role) }.getOrDefault(MemberRole.GUARDIAN)
+                                val authority = TurnAuthority.localGuardian(grant.memberId, grant, role)
+                                try {
+                                    container.companionProfileService.rollback(authority, child.id, version.id)
+                                    note = "已恢复到 v${version.versionNumber}"
+                                    versionRefresh++
+                                } catch (t: Throwable) { note = "恢复失败：${t.message}" }
+                            }
+                        }) { Text("恢复") }
+                    } else { Text("当前") }
+                }
+            }
+        }
     }
     Spacer(Modifier.height(12.dp))
     Button(onClick = onLock) { Text("立即锁定家长中心") }
@@ -188,7 +219,8 @@ private fun CompanionBuilderPanel(
     container: AppContainer,
     grant: GuardianGrant,
     child: FamilyMemberEntity,
-    members: List<FamilyMemberEntity>
+    members: List<FamilyMemberEntity>,
+    onPublished: () -> Unit = {}
 ) {
     var name by remember { mutableStateOf(child.displayName) }
     var age by remember { mutableStateOf("") }
@@ -242,6 +274,7 @@ private fun CompanionBuilderPanel(
                 val authority = TurnAuthority.localGuardian(grant.memberId, grant, role)
                 val saved = container.companionProfileService.publish(authority, buildDraft())
                 message = "已发布 ${saved.versionNumber} 版"
+                onPublished()
             } catch (t: Throwable) { message = "发布失败：${t.message}" }
         }
     }) { Text("确认并发布") }
