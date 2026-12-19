@@ -35,7 +35,9 @@ import com.palmclaw.family.usage.UsageEvaluator
 import com.palmclaw.family.usage.UsageGate
 import com.palmclaw.family.model.FamilyElapsedClock
 import com.palmclaw.family.model.FamilyWallClock
+import com.palmclaw.family.safety.CompositeSafetyDetector
 import com.palmclaw.family.safety.LexiconSafetyDetector
+import com.palmclaw.family.safety.LlmStructuredSafetyClassifier
 import com.palmclaw.family.safety.SafetyPipeline
 import com.palmclaw.family.safety.SafetySignalRecorder
 import com.palmclaw.family.policy.DefaultCapabilityPolicy
@@ -125,7 +127,12 @@ class AppContainer(private val app: Application) {
         wallClock = FamilyWallClock { System.currentTimeMillis() }
     )
     val familySafetyPipeline: SafetyPipeline = SafetyPipeline(
-        detector = LexiconSafetyDetector(),
+        detector = CompositeSafetyDetector(
+            listOf(
+                LexiconSafetyDetector(),
+                LlmStructuredSafetyClassifier(providerFactory = { com.palmclaw.providers.LlmProviderFactory().create(configStore.getConfig()) })
+            )
+        ),
         recorder = SafetySignalRecorder(database.familyDao(), FamilyWallClock { System.currentTimeMillis() }),
         wallClock = FamilyWallClock { System.currentTimeMillis() }
     )
