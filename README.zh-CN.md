@@ -76,7 +76,7 @@ PalmClaw 是一个受 [OpenClaw](https://github.com/openclaw/openclaw) 启发的
 - **家长中心** — 孩子画像与伙伴人设、使用时长与日账本、危机信号告警（本地通知 / HTTPS Webhook / Telegram）以及声纹注册。
 - **儿童安全默认值** — 孩子固定工具白名单、CRITICAL 安全信号静态安全回复、带退避重试的告警派发、按成员的 workspace / memory 隔离。
 
-状态（2026-12-19）：家庭模式核心能力已落地；`kid` 物理瘦身（从 kid classpath 移除 MCP / ClawHub / Cron / Always-on）仍在进行。详见 [docs/engineering/family-mode-architecture.md](docs/engineering/family-mode-architecture.md)。
+状态（2026-12-19）：家庭模式核心能力已落地。`kid` 已通过风味组合关闭 MCP 运行时，且 MCP/Ktor 依赖不在 kid classpath；ClawHub、Cron/Heartbeat、Always-on 与非飞书渠道的物理瘦身仍在进行。详见 [docs/engineering/family-mode-architecture.md](docs/engineering/family-mode-architecture.md)。
 
 
 <a name="demos"></a>

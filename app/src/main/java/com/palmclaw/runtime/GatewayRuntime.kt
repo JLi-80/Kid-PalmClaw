@@ -3,6 +3,7 @@ package com.palmclaw.runtime
 import android.app.Application
 import android.os.SystemClock
 import android.util.Log
+import com.palmclaw.FlavorComposition
 import com.palmclaw.attachments.AttachmentTransferService
 import com.palmclaw.AppContainer
 import com.palmclaw.agent.AgentLoop
@@ -49,12 +50,9 @@ import com.palmclaw.cron.CronRepository
 import com.palmclaw.cron.CronService
 import com.palmclaw.heartbeat.HeartbeatService
 import com.palmclaw.memory.MemoryStore
-import com.palmclaw.mcp.DefaultMcpRuntimeLifecycle
-import com.palmclaw.mcp.McpNetworkAvailability
 import com.palmclaw.mcp.McpRuntimeSnapshot
 import com.palmclaw.mcp.McpServerPhase
 import com.palmclaw.mcp.McpServerSnapshot
-import com.palmclaw.mcp.transport.McpTransportClientFactory
 import com.palmclaw.providers.ChatMessage
 import com.palmclaw.providers.LlmProviderFactory
 import com.palmclaw.runtime.automation.AutomationRuntimeLifecycle
@@ -68,6 +66,9 @@ import com.palmclaw.runtime.control.McpRuntimeStatusSource
 import com.palmclaw.runtime.control.RuntimeRefreshPort
 import com.palmclaw.runtime.control.RuntimeToolIntegration
 import com.palmclaw.runtime.control.SessionDeliveryPort
+import com.palmclaw.runtime.feature.McpRuntimeFeature
+import com.palmclaw.runtime.feature.RuntimeFeature
+import com.palmclaw.runtime.feature.RuntimeFeatureContext
 import com.palmclaw.providers.ToolSpec
 import com.palmclaw.skills.SkillsLoader
 import com.palmclaw.agent.AgentLogStore
@@ -89,7 +90,6 @@ import com.palmclaw.workspace.SessionWorkspaceManager
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
@@ -134,15 +134,12 @@ data class GatewayRuntimeDependencies internal constructor(
     internal val runtimeControlOperations: RuntimeControlOperations,
     val channelBindingRuntimeProjector: ChannelBindingRuntimeProjector,
     val channelRuntimeSnapshotSource: ChannelRuntimeSnapshotSource,
-    val emailAddressValidator: EmailAddressValidator,
-    val mcpTransportClientFactory: McpTransportClientFactory,
-    val mcpNetworkAvailability: McpNetworkAvailability
+    val emailAddressValidator: EmailAddressValidator
 )
 
 class GatewayRuntime(
     private val app: Application,
     private val enableAutomation: Boolean = true,
-    private val enableMcp: Boolean = true,
     private val onStateChanged: (GatewayRuntimeState) -> Unit = {},
     dependencies: GatewayRuntimeDependencies
 ) {
@@ -221,18 +218,16 @@ class GatewayRuntime(
         },
         capabilityPolicy = DefaultCapabilityPolicy(FamilyElapsedClock { SystemClock.elapsedRealtime() })
     )
-    private val mcpRuntimeLifecycle = if (enableMcp) {
-        DefaultMcpRuntimeLifecycle(
-            transportFactory = dependencies.mcpTransportClientFactory,
+    private val runtimeFeatures: List<RuntimeFeature> = FlavorComposition.createRuntimeFeatures(
+        RuntimeFeatureContext(
+            app = app,
+            configStore = configStore,
             toolRegistry = toolRegistry,
-            parentScope = runtimeScope,
-            networkAvailability = dependencies.mcpNetworkAvailability
+            runtimeScope = runtimeScope
         )
-    } else {
-        null
-    }
-    private val mcpReloadLock = Any()
-    private var mcpReloadJob: Job? = null
+    )
+    private val mcpRuntimeFeature: McpRuntimeFeature? =
+        runtimeFeatures.filterIsInstance<McpRuntimeFeature>().firstOrNull()
     private val messageTool = coreBuiltInTools.firstOrNull { it.name == "message" } as? MessageTool
     private var spawnTool: SpawnTool? = null
     private var subagentManager: SubagentManager? = null
@@ -385,7 +380,7 @@ class GatewayRuntime(
                 currentSnapshot()?.statuses.orEmpty()
 
             override fun currentSnapshot(): McpRuntimeStatusSnapshot? {
-                val snapshot = mcpRuntimeLifecycle?.snapshot?.value ?: return null
+                val snapshot = mcpRuntimeFeature?.snapshot?.value ?: return null
                 return McpRuntimeStatusSnapshot(
                     enabled = snapshot.enabled,
                     generation = snapshot.generation,
@@ -416,9 +411,9 @@ class GatewayRuntime(
             cronConfig = configStore.getCronConfig(),
             heartbeatConfig = configStore.getHeartbeatConfig()
         )
-        mcpRuntimeLifecycle?.let { lifecycle ->
+        mcpRuntimeFeature?.let { feature ->
             runtimeScope.launch {
-                lifecycle.snapshot.collect { snapshot ->
+                feature.snapshot.collect { snapshot ->
                     updateState(mcpSnapshot = snapshot)
                 }
             }
@@ -431,7 +426,7 @@ class GatewayRuntime(
                 .onFailure { t -> Log.e(TAG, "Failed to bootstrap local session workspace", t) }
         }
         reloadAutomationFromStoredConfig()
-        reloadMcpFromStoredConfig()
+        runtimeFeatures.forEach(RuntimeFeature::start)
     }
 
     private fun initialEnabledTools(): List<Tool> {
@@ -502,25 +497,9 @@ class GatewayRuntime(
     }
 
     fun reloadMcpFromStoredConfig() {
-        if (!enableMcp) return
+        if (mcpRuntimeFeature == null) return
         syncBuiltInToolsFromStoredConfig()
-        val lifecycle = checkNotNull(mcpRuntimeLifecycle)
-        val config = configStore.getMcpHttpConfig()
-        synchronized(mcpReloadLock) {
-            mcpReloadJob?.cancel()
-            mcpReloadJob = runtimeScope.launch {
-                try {
-                    val result = lifecycle.reconcile(config)
-                    if (!result.applied) {
-                        Log.w(TAG, "MCP configuration applied with unavailable servers")
-                    }
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    Log.e(TAG, "MCP configuration failed (${failure.javaClass.simpleName})")
-                }
-            }
-        }
+        mcpRuntimeFeature.reload()
     }
 
     fun reloadAllFromStoredConfig() {
@@ -618,11 +597,7 @@ class GatewayRuntime(
         runtimeToolIntegration.close()
         subagentManager?.close()
         subagentManager = null
-        synchronized(mcpReloadLock) {
-            mcpReloadJob?.cancel()
-            mcpReloadJob = null
-        }
-        mcpRuntimeLifecycle?.close()
+        runtimeFeatures.forEach(RuntimeFeature::close)
         channelGatewayLifecycle.stop()
         pendingGatewayConfig = null
         updateState(gatewayRunning = false, activeAdapterCount = 0)

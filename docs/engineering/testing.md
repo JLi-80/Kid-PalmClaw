@@ -6,6 +6,8 @@ Verify changes at the smallest useful level, then run the complete unit suite an
 
 The build runs `verifyTextEncoding` through `preBuild` to reject invalid UTF-8 source text and common mojibake markers.
 
+Flavor implementation code lives in `app/src/full` or `app/src/kid`; full-only tests that depend on those classes live in `app/src/testFull`. Common tests under `app/src/test` run for both flavors, so new feature seams should keep common contracts independent from full-only SDK types.
+
 ## Verification Levels
 
 1. Run focused tests for the changed module and public contract.

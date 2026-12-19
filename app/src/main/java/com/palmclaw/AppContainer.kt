@@ -65,10 +65,6 @@ import com.palmclaw.cron.CronLogStore
 import com.palmclaw.cron.CronRepository
 import com.palmclaw.cron.CronService
 import com.palmclaw.memory.MemoryStore
-import com.palmclaw.mcp.McpNetworkAvailability
-import com.palmclaw.mcp.StateFlowMcpNetworkAvailability
-import com.palmclaw.mcp.transport.McpTransportClientFactory
-import com.palmclaw.mcp.transport.OfficialKotlinMcpTransportFactory
 import com.palmclaw.providers.ProviderResolutionStore
 import com.palmclaw.runtime.ConfigStoreRuntimeModeConfigGateway
 import com.palmclaw.runtime.GatewayRuntimeDependencies
@@ -250,10 +246,6 @@ class AppContainer(private val app: Application) {
         workspaceManager = workspaceManager
     )
     val heartbeatService: HeartbeatService = HeartbeatService(app)
-    private val mcpTransportClientFactory: McpTransportClientFactory =
-        OfficialKotlinMcpTransportFactory()
-    private val mcpNetworkAvailability: McpNetworkAvailability =
-        StateFlowMcpNetworkAvailability(ProcessChannelNetworkAvailability.available)
     val heartbeatDocFile: File = AppStoragePaths.heartbeatDocFile(app)
     internal val emailAddressValidator: EmailAddressValidator = AndroidEmailAddressValidator
     internal val channelBindingRuntimeProjector = ChannelBindingRuntimeProjector(emailAddressValidator)
@@ -465,9 +457,7 @@ class AppContainer(private val app: Application) {
         runtimeControlOperations = runtimeControlService,
         channelBindingRuntimeProjector = channelBindingRuntimeProjector,
         channelRuntimeSnapshotSource = channelRuntimeSnapshotSource,
-        emailAddressValidator = emailAddressValidator,
-        mcpTransportClientFactory = mcpTransportClientFactory,
-        mcpNetworkAvailability = mcpNetworkAvailability
+        emailAddressValidator = emailAddressValidator
     )
 
     companion object {

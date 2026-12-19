@@ -187,3 +187,11 @@
 - `kidDebugRuntimeClasspath` 现在对 io.ktor / modelcontextprotocol / pdfbox / odfdom / poi / xmlbeans / android-mail / androidx.work / icu4j 全部 0 命中；full 仍有。
 - APK: full 145,072,125 → kid 144,611,190（首次出现 kid-only 缩减 -460,935 B）。
 - 仍未做：`RuntimeFeature`/`FlavorComposition` 正式边界、`src/full` 迁移、MCP/ClawHub/cron/heartbeat/always-on/非飞书 channel 代码物理迁移。
+
+## 2026-12-19 kid 瘦身第四步：RuntimeFeature 边界与 MCP 物理迁移
+
+- 新增 common 层 `runtime.feature.RuntimeFeature` / `RuntimeFeatureContext` 与 `McpRuntimeFeature` 契约；`FlavorComposition` 分别在 `src/full` 与 `src/kid` 提供实现。`GatewayRuntime` 不再直接构造或引用 `DefaultMcpRuntimeLifecycle`，只管理特性列表、启动/重载/关闭与采集状态。
+- MCP 的 SDK 传输、生命周期、Agent 工具、连接重试和响应大小限制源码已迁至 `app/src/full/java/com/palmclaw/mcp`；common 仅保留不依赖官方 SDK 的配置策略、协议中立契约与快照模型。kid 的 `FlavorComposition` 返回空特性列表，不加载 MCP 生命周期。
+- `GatewayRuntimeDependencies` / `AppContainer` 不再携带 `McpTransportClientFactory` 或 `McpNetworkAvailability`；`GatewayRuntimeSupervisor` 不再用 `enableMcp` 布尔开关模拟风味。kid 的 Gradle 运行时依赖检查仍为 0 命中的 `io.modelcontextprotocol` 与 `io.ktor`。
+- MCP 专属生命周期、连接重试和 SDK 兼容测试迁移到 `app/src/testFull`；本轮回归结果：full 820 tests / 0 failures / 3 skipped，kid 772 tests / 0 failures / 13 skipped，`compileFullDebugAndroidTestKotlin`、`assembleFullDebug`、`assembleKidDebug` 均通过。
+- APK 本轮不因源码搬移显著变化（full 145,072,125 B，kid 144,611,190 B）；下一步继续迁移 Cron/Heartbeat、Always-on、ClawHub 与非飞书渠道，并保留飞书通道。

@@ -88,7 +88,6 @@ private object RealGatewayRuntimeFactory : GatewayRuntimeFactory {
             GatewayRuntime(
                 app = app,
                 enableAutomation = !BuildConfig.KID_EDITION,
-                enableMcp = !BuildConfig.KID_EDITION,
                 onStateChanged = onStateChanged,
                 dependencies = AppContainer.from(app).gatewayRuntimeDependencies
             )
