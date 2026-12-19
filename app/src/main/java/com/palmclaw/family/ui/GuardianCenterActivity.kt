@@ -3,6 +3,8 @@ package com.palmclaw.family.ui
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.palmclaw.AppContainer
 import com.palmclaw.companion.model.ChildProfile
@@ -45,12 +49,16 @@ import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.family.usage.RoomUsagePolicyStore
 import com.palmclaw.family.usage.UsagePolicy
 import com.palmclaw.family.safety.SafetySignalView
+import com.palmclaw.family.voice.VoiceCaptureController
+import com.palmclaw.family.voice.VoiceClip
 import com.palmclaw.family.voice.VoiceTranscriptionConfig
 import com.palmclaw.storage.entities.CompanionProfileVersionEntity
 import com.palmclaw.storage.entities.FamilyMemberEntity
 import com.palmclaw.storage.entities.GuardianAlertDestinationEntity
 import com.palmclaw.ui.theme.PalmClawTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 class GuardianCenterActivity : ComponentActivity() {
@@ -221,6 +229,7 @@ private fun UnlockedCenter(
         AlertDestinationPanel(container, grant, members)
         MemberAdminPanel(container, grant, members, onMembersChanged)
         VoiceTranscriptionPanel(container)
+        VoiceProfilePanel(container, grant, child)
     }
     Spacer(Modifier.height(12.dp))
     Button(onClick = onLock) { Text("立即锁定家长中心") }
@@ -576,5 +585,72 @@ private fun VoiceTranscriptionPanel(container: AppContainer) {
         configured = false
         message = "已清除转写配置"
     }) { Text("清除") }
+    message?.let { Text(it) }
+}
+
+@Composable
+private fun VoiceProfilePanel(container: AppContainer, grant: GuardianGrant, child: FamilyMemberEntity) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val controller = remember { VoiceCaptureController(context) }
+    var clips by remember { mutableStateOf<List<VoiceClip>>(emptyList()) }
+    var recording by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var enrolledCount by remember { mutableStateOf(0) }
+    var reload by remember { mutableStateOf(0) }
+
+    LaunchedEffect(child.id, reload) {
+        enrolledCount = runCatching { container.voiceTemplateStore.list().count { it.memberId == child.id } }.getOrDefault(0)
+    }
+    DisposableEffect(controller) { onDispose { controller.cancel() } }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            scope.launch {
+                val started = withContext(Dispatchers.IO) { controller.start() }
+                recording = started
+                if (!started) message = "无法开始录音"
+            }
+        } else {
+            message = "需要麦克风权限"
+        }
+    }
+
+    Text("声纹（可选，只做身份建议）", style = MaterialTheme.typography.titleMedium)
+    Text(if (enrolledCount > 0) "已为该孩子保存声纹模板（$enrolledCount）" else "尚未保存声纹模板")
+    Text("样本：${clips.size} / 5（需要 3–5 段，每段约 1–3 秒）")
+    Button(onClick = {
+        if (!recording) {
+            permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        } else {
+            scope.launch {
+                val clip = withContext(Dispatchers.IO) { controller.stop() }
+                recording = false
+                if (clip == null) message = "没有录到有效声音"
+                else if (clips.size >= 5) message = "样本已满 5 段"
+                else clips = clips + clip
+            }
+        }
+    }) { Text(if (recording) "停止录音" else "添加录音样本") }
+    Button(
+        onClick = {
+            scope.launch {
+                try {
+                    val result = container.voiceIdentityService.enroll(child.id, grant, clips)
+                    if (result.accepted) {
+                        message = "声纹已保存（${result.sampleCount} 段）"
+                        clips = emptyList()
+                        reload++
+                    } else {
+                        message = "录入失败：${result.reason ?: "未知原因"}"
+                    }
+                } catch (t: Throwable) {
+                    message = "录入失败：${t.message}"
+                }
+            }
+        },
+        enabled = clips.size in 3..5
+    ) { Text("保存声纹") }
+    if (clips.isNotEmpty()) Button(onClick = { clips = emptyList(); message = null }) { Text("清空样本") }
     message?.let { Text(it) }
 }

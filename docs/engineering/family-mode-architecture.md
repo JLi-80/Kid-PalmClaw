@@ -149,3 +149,10 @@
 - `ChatScreen` 收集 `voiceInputState`、`VoiceTranscriptionSettings` 可用性刷新（LifecycleResumeEffect）、`RECORD_AUDIO` 权限 launcher；`ChatConversationPane` → `ChatComposerBar` 传 voice 状态，配置后显示麦克风按钮（录音中显示停止）。
 - `UiPreferences` 增加 3 条中文文案；新单测 `VoiceInputTranscriptTest`。
 - 仍未做：家长中心声纹注册 UI、WeSpeaker 模型资产、fbank 特征、kid 物理瘦身。
+
+## 2026-12-19 家长中心声纹注册 UI
+
+- `GuardianCenterActivity` 解锁后新增「声纹（可选，只做身份建议）」面板：`VoiceCaptureController` 录音样本（3–5 段，最长 60s）、样本计数、清空、保存声纹；`RECORD_AUDIO` 权限 launcher；显示是否已保存模板。
+- 保存走 `voiceIdentityService.enroll(child.id, grant, clips)`，成功清空样本并刷新已保存模板数；失败显示 `VoiceEnrollmentResult.reason`。
+- 当前 `voiceIdentityService` 使用 `UnconfiguredVoiceEmbeddingExtractor`，在 WeSpeaker ONNX 模型资产接入前会显示 `embedding_failed`，不会伪造成功。
+- 未新增单测（UI 面）；仍待：WeSpeaker 模型资产 / fbank 特征、kid 物理瘦身。
