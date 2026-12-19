@@ -5,16 +5,32 @@ import com.palmclaw.storage.dao.FamilyDao
 import com.palmclaw.storage.entities.SafetySignalEntity
 import java.util.UUID
 
+/** Narrow port so the recorder can be unit tested without Room. */
+interface SafetySignalStore {
+    suspend fun findSafetySignalByDedupe(dedupeKey: String): SafetySignalEntity?
+    suspend fun putSafetySignal(signal: SafetySignalEntity)
+}
+
+class RoomSafetySignalStore(private val dao: FamilyDao) : SafetySignalStore {
+    override suspend fun findSafetySignalByDedupe(dedupeKey: String): SafetySignalEntity? =
+        dao.findSafetySignalByDedupe(dedupeKey)
+
+    override suspend fun putSafetySignal(signal: SafetySignalEntity) = dao.putSafetySignal(signal)
+}
+
 class SafetySignalRecorder(
-    private val dao: FamilyDao,
+    private val store: SafetySignalStore,
     private val wallClock: FamilyWallClock
 ) {
     suspend fun record(request: SafetyCheckRequest, draft: SafetySignalDraft): SafetySignalEntity {
         val bucket = wallClock.nowEpochMs() / DEDUPE_BUCKET_MS
         val key = safetyAlertDedupeKey(draft, request.childId, request.sessionId, bucket)
-        val existing = dao.findSafetySignalByDedupe(key)
+        val existing = store.findSafetySignalByDedupe(key)
         if (existing != null) {
-            val oldSeverity = runCatching { SafetySeverity.valueOf(existing.severity) }.getOrDefault(SafetySeverity.REVIEW)
+            val oldSeverity = runCatching { SafetySeverity.valueOf(existing.severity) }
+                .getOrDefault(SafetySeverity.REVIEW)
+            // Severity order is CRITICAL(0) < HIGH(1) < REVIEW(2): a more severe draft opens a
+            // fresh signal; the same or a less severe re-detection is merged into the existing one.
             if (draft.severity.ordinal >= oldSeverity.ordinal) return existing
         }
         val entity = SafetySignalEntity(
@@ -32,7 +48,7 @@ class SafetySignalRecorder(
             status = "OPEN",
             createdAtMs = wallClock.nowEpochMs()
         )
-        dao.putSafetySignal(entity)
+        store.putSafetySignal(entity)
         return entity
     }
 
@@ -44,11 +60,17 @@ class SafetySignalRecorder(
 class SafetyPipeline(
     private val detector: SafetySignalDetector,
     private val recorder: SafetySignalRecorder,
-    private val wallClock: FamilyWallClock
+    private val wallClock: FamilyWallClock,
+    private val alertDispatcher: GuardianAlertDispatcher? = null
 ) {
     suspend fun inspect(request: SafetyCheckRequest): SafetyDetectionResult {
         val result = detector.detect(request)
-        result.emittedSignals().forEach { recorder.record(request, it) }
+        result.emittedSignals().forEach { draft ->
+            val signal = recorder.record(request, draft)
+            if (draft.severity != SafetySeverity.REVIEW) {
+                alertDispatcher?.dispatch(signal)
+            }
+        }
         return result
     }
 

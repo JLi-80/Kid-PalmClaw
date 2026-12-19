@@ -120,4 +120,4 @@ interface StructuredSafetyClassifier {
 }
 
 fun safetyAlertDedupeKey(signal: SafetySignalDraft, childId: String, sessionId: String, bucket: Long): String =
-    "$childId|$sessionId|${signal.category.name}|${signal.severity.name}|$bucket"
+    "$childId|$sessionId|${signal.category.name}|$bucket"

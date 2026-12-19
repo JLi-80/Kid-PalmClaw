@@ -81,6 +81,24 @@ interface FamilyDao {
     @Query("SELECT * FROM safety_signals WHERE dedupeKey = :dedupeKey ORDER BY createdAtMs DESC LIMIT 1")
     suspend fun findSafetySignalByDedupe(dedupeKey: String): SafetySignalEntity?
 
+    @Query("SELECT * FROM safety_signals WHERE id = :id LIMIT 1")
+    suspend fun getSafetySignal(id: String): SafetySignalEntity?
+
+    @Query("SELECT * FROM guardian_alerts WHERE signalId = :signalId")
+    suspend fun getAlertsForSignal(signalId: String): List<GuardianAlertEntity>
+
+    @Query("SELECT l.guardianId FROM guardian_child_links l INNER JOIN family_members m ON m.id = l.guardianId WHERE l.childId = :childId AND m.active = 1 AND m.role IN ('GUARDIAN', 'OWNER_GUARDIAN')")
+    suspend fun getActiveGuardianIdsForChild(childId: String): List<String>
+
+    @Query("SELECT * FROM guardian_alert_destinations WHERE id = :id LIMIT 1")
+    suspend fun getAlertDestination(id: String): GuardianAlertDestinationEntity?
+
+    @Query("SELECT * FROM guardian_alerts WHERE guardianId = :guardianId ORDER BY COALESCE(lastAttemptAtMs, 0) DESC, id ASC LIMIT :limit")
+    suspend fun getAlertsForGuardian(guardianId: String, limit: Int = 100): List<GuardianAlertEntity>
+
+    @Query("UPDATE guardian_alerts SET status = 'ACKNOWLEDGED', acknowledgedAtMs = :atMs WHERE id = :id")
+    suspend fun acknowledgeAlert(id: String, atMs: Long)
+
     @Query("UPDATE safety_signals SET status = :status WHERE id = :id")
     suspend fun setSafetySignalStatus(id: String, status: String)
 

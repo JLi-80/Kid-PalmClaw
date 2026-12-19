@@ -36,8 +36,12 @@ import com.palmclaw.family.usage.UsageGate
 import com.palmclaw.family.model.FamilyElapsedClock
 import com.palmclaw.family.model.FamilyWallClock
 import com.palmclaw.family.safety.CompositeSafetyDetector
+import com.palmclaw.family.safety.GuardianAlertDispatcher
 import com.palmclaw.family.safety.LexiconSafetyDetector
 import com.palmclaw.family.safety.LlmStructuredSafetyClassifier
+import com.palmclaw.family.safety.LocalGuardianNotifier
+import com.palmclaw.family.safety.RoomGuardianAlertStore
+import com.palmclaw.family.safety.RoomSafetySignalStore
 import com.palmclaw.family.safety.SafetyPipeline
 import com.palmclaw.family.safety.SafetySignalRecorder
 import com.palmclaw.family.policy.DefaultCapabilityPolicy
@@ -91,6 +95,8 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -126,6 +132,11 @@ class AppContainer(private val app: Application) {
         elapsedClock = FamilyElapsedClock { SystemClock.elapsedRealtime() },
         wallClock = FamilyWallClock { System.currentTimeMillis() }
     )
+    val guardianAlertDispatcher: GuardianAlertDispatcher = GuardianAlertDispatcher(
+        store = RoomGuardianAlertStore(database.familyDao()),
+        localNotifier = LocalGuardianNotifier(app),
+        wallClock = FamilyWallClock { System.currentTimeMillis() }
+    )
     val familySafetyPipeline: SafetyPipeline = SafetyPipeline(
         detector = CompositeSafetyDetector(
             listOf(
@@ -133,8 +144,9 @@ class AppContainer(private val app: Application) {
                 LlmStructuredSafetyClassifier(providerFactory = { com.palmclaw.providers.LlmProviderFactory().create(configStore.getConfig()) })
             )
         ),
-        recorder = SafetySignalRecorder(database.familyDao(), FamilyWallClock { System.currentTimeMillis() }),
-        wallClock = FamilyWallClock { System.currentTimeMillis() }
+        recorder = SafetySignalRecorder(RoomSafetySignalStore(database.familyDao()), FamilyWallClock { System.currentTimeMillis() }),
+        wallClock = FamilyWallClock { System.currentTimeMillis() },
+        alertDispatcher = guardianAlertDispatcher
     )
     val familyCapabilityPolicy: DefaultCapabilityPolicy = DefaultCapabilityPolicy(
         FamilyElapsedClock { SystemClock.elapsedRealtime() }
@@ -240,6 +252,19 @@ class AppContainer(private val app: Application) {
                     GatewayRuntimeSupervisor.reloadMcp(app)
                 }
             }
+    }
+    @Suppress("unused")
+    private val guardianAlertRetryPump = applicationScope.launch {
+        while (isActive) {
+            try {
+                guardianAlertDispatcher.retryDue()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                Log.w(TAG, "Guardian alert retry scan failed")
+            }
+            delay(GUARDIAN_ALERT_RETRY_POLL_MS)
+        }
     }
     internal val channelGatewayDiagnosticsSource = ProcessChannelGatewayDiagnosticsSource
     internal val gatewayStatusOverviewAssembler = GatewayStatusOverviewAssembler(
@@ -393,6 +418,7 @@ class AppContainer(private val app: Application) {
 
     companion object {
         private const val TAG = "AppContainer"
+        private const val GUARDIAN_ALERT_RETRY_POLL_MS = 15_000L
 
         fun from(application: Application): AppContainer {
             return (application as? PalmClawApplication)?.appContainer ?: AppContainer(application)

@@ -58,3 +58,14 @@
 | GatewayRuntime.persistCronSettings / setCronEnabledFromTool | user setting via capability-gated tool | ToolCapabilityResolver maps cron to SETTINGS_WRITE; child denied before run; no extra legacy gate |
 | GatewayRuntime.applyGatewayRuntimeConfig enabled reconciliation | derived runtime state | not a user intent; may save only recomputed value |
 | Heartbeat timestamps, token usage, auto-update check timestamps | operational metadata | not settings; exempt |
+
+
+## 2026-12-19 安全告警投递（Guardian alerts）
+
+已落：
+- `GuardianAlertDispatcher`（`GuardianAlertStore` / `RoomGuardianAlertStore`）：信号先写 `guardian_alerts` 行再投递；每个 active guardian 一条本地 alert，`destinationId` 非空时走 `GuardianDestinationSender`。状态 PENDING → DELIVERED / RETRY / FAILED，记录 attemptCount、lastAttemptAtMs、deliveredAtMs；退避 30s / 2min / 10min / 1h，最多 5 次。`retryDue()` 在启动时及进程内 15s 泵里扫描 PENDING/RETRY。
+- `LocalGuardianNotifier`：独立 `palmclaw_guardian_safety` 高优先级 channel，锁屏 `VISIBILITY_PRIVATE` + publicVersion 只有“重要提醒，请打开 PalmClaw”，点击进 `GuardianCenterActivity`（已在 AndroidManifest 注册，之前漏注册）；无通知权限/渠道被关时返回 false 进入重试。
+- `SafetyPipeline.inspect`：HIGH/CRITICAL 信号自动 dispatch，REVIEW 只入库。`SafetySignalRecorder` 去重 key 去掉 severity，严重度升级（更严重）新建信号，同/低严重度合并。
+- 新单测：`GuardianAlertDispatcherTest`（每 guardian 一条、幂等、REVIEW 不派发、退避 5 次、destination）、`SafetySignalRecorderTest`（合并/升级/桶边界、pipeline 仅 high+critical 派发）。
+
+未做/仍需：`GuardianDestinationSender` 的 HTTPS Webhook 与 Telegram 单向发送实现；`guardian_alert_destinations` 配置与验证 UI；家长中心安全事件列表/确认；文字指向某位监护人时的排除逻辑。
