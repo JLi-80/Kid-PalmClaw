@@ -44,7 +44,8 @@ internal fun SessionDrawerContent(
     onRenameSession: (UiSessionSummary) -> Unit,
     onConfigureSession: (UiSessionSummary) -> Unit,
     onDeleteSession: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenGuardianCenter: () -> Unit = {}
 ) {
     ModalDrawerSheet(
         modifier = Modifier.width(320.dp),
@@ -158,6 +159,28 @@ internal fun SessionDrawerContent(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenGuardianCenter),
+                tonalElevation = 0.dp,
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = tr("Guardian Center", "家长中心"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()

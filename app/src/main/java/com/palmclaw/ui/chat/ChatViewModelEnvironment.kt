@@ -1,6 +1,7 @@
 package com.palmclaw.ui
 
 import com.palmclaw.AppContainer
+import com.palmclaw.family.model.TurnAuthority
 
 /**
  * Thin compatibility layer for [ChatViewModel] while dependency construction moves
@@ -36,4 +37,15 @@ internal class ChatViewModelEnvironment(
     val heartbeatDocFile = container.heartbeatDocFile
     val uiJson = container.uiJson
     val updateCheckClient = container.updateCheckClient
+    val familyUsageGate = container.familyUsageGate
+
+    suspend fun familyAuthorityProviderIsFamilyMode(): Boolean = container.familyRepository.isFamilyModeEnabled()
+
+    /** Family mode defaults to child authority; pre-family installs keep the legacy owner path. */
+    val familyAuthorityProvider: suspend () -> TurnAuthority = {
+        if (container.familyRepository.isFamilyModeEnabled()) {
+            val child = container.familyRepository.members().firstOrNull { it.role == "CHILD" }
+            if (child != null) TurnAuthority.localChild(child.id) else TurnAuthority.system()
+        } else TurnAuthority.system()
+    }
 }

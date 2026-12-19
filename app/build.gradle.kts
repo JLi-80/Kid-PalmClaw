@@ -30,6 +30,20 @@ android {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            versionNameSuffix = "-full"
+            buildConfigField("boolean", "KID_EDITION", "false")
+        }
+        create("kid") {
+            dimension = "edition"
+            versionNameSuffix = "-kid"
+            buildConfigField("boolean", "KID_EDITION", "true")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -52,6 +66,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

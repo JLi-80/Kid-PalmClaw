@@ -1,8 +1,10 @@
 package com.palmclaw.runtime
 
 import android.app.Application
+import android.os.SystemClock
 import android.util.Log
 import com.palmclaw.attachments.AttachmentTransferService
+import com.palmclaw.AppContainer
 import com.palmclaw.agent.AgentLoop
 import com.palmclaw.agent.ContextBuilder
 import com.palmclaw.agent.MemoryConsolidator
@@ -13,6 +15,13 @@ import com.palmclaw.bus.MessageAttachment
 import com.palmclaw.bus.MessageAttachmentJsonCodec
 import com.palmclaw.bus.MessageAttachmentTransferState
 import com.palmclaw.bus.MessageBus
+import com.palmclaw.family.model.Assurance
+import com.palmclaw.family.model.FamilyElapsedClock
+import com.palmclaw.family.model.TurnAuthority
+import com.palmclaw.family.policy.DefaultCapabilityPolicy
+import com.palmclaw.family.safety.SafetyCategory
+import com.palmclaw.family.safety.SafetyCheckRequest
+import com.palmclaw.family.safety.SafetySeverity
 import com.palmclaw.bus.OutboundMessage
 import com.palmclaw.channels.ChannelAdapterIdentity
 import com.palmclaw.channels.ChannelBindingRuntimeProjector
@@ -203,7 +212,8 @@ class GatewayRuntime(
             configStore.getConfig().defaultToolTimeoutSeconds
                 .coerceIn(AppLimits.MIN_TOOL_TIMEOUT_SECONDS, AppLimits.MAX_TOOL_TIMEOUT_SECONDS)
                 .toLong() * 1000L
-        }
+        },
+        capabilityPolicy = DefaultCapabilityPolicy(FamilyElapsedClock { SystemClock.elapsedRealtime() })
     )
     private val mcpRuntimeLifecycle = if (enableMcp) {
         DefaultMcpRuntimeLifecycle(
@@ -499,7 +509,9 @@ class GatewayRuntime(
         sessionId: String,
         sessionTitle: String,
         text: String,
-        attachments: List<MessageAttachment> = emptyList()
+        attachments: List<MessageAttachment> = emptyList(),
+        authority: TurnAuthority = TurnAuthority.system(),
+        turnId: String? = null
     ) {
         val normalizedSessionId = normalizeSessionId(sessionId)
         val execution = executeAgentTurn(
@@ -509,7 +521,9 @@ class GatewayRuntime(
                 inputText = text,
                 inputAttachments = attachments,
                 deliveryMode = AgentTurnDeliveryMode.UseSessionBinding,
-                requireExistingSession = normalizedSessionId != AppSession.LOCAL_SESSION_ID
+                requireExistingSession = normalizedSessionId != AppSession.LOCAL_SESSION_ID,
+                authority = authority,
+                turnId = turnId
             )
         )
         execution.throwIfFailed()
@@ -882,12 +896,36 @@ class GatewayRuntime(
                     null
                 }
             }
-            agentLoop.run(
-                sessionId = normalizedSessionId,
-                newUserText = normalizedInput,
-                inputAttachments = normalizedAttachments,
-                inputRole = request.inputRole
+            val safetyPipeline = if (request.authority.actor.assurance == Assurance.LOCAL_CHILD) {
+                AppContainer.from(app).familySafetyPipeline
+            } else null
+            val safetyResult = safetyPipeline?.inspect(
+                SafetyCheckRequest(
+                    childId = request.authority.actor.memberId,
+                    sessionId = normalizedSessionId,
+                    messageId = null,
+                    text = normalizedInput
+                )
             )
+            val criticalSignal = safetyResult?.emittedSignals()
+                ?.firstOrNull { it.severity == SafetySeverity.CRITICAL }
+            if (criticalSignal != null && safetyPipeline != null) {
+                messageRepository.appendAssistantMessage(
+                    sessionId = normalizedSessionId,
+                    content = safetyPipeline.confirmationText(criticalSignal.category),
+                    actorMemberId = request.authority.actor.memberId,
+                    turnId = request.turnId
+                )
+            } else {
+                agentLoop.run(
+                    sessionId = normalizedSessionId,
+                    newUserText = normalizedInput,
+                    inputAttachments = normalizedAttachments,
+                    inputRole = request.inputRole,
+                    authority = request.authority,
+                    turnId = request.turnId
+                )
+            }
             sessionRepository.touch(normalizedSessionId)
         } catch (t: Throwable) {
             failure = t
@@ -1413,7 +1451,9 @@ class GatewayRuntime(
         val inputAttachments: List<MessageAttachment> = emptyList(),
         val inputRole: String = "user",
         val deliveryMode: AgentTurnDeliveryMode,
-        val requireExistingSession: Boolean = false
+        val requireExistingSession: Boolean = false,
+        val authority: TurnAuthority = TurnAuthority.system(),
+        val turnId: String? = null
     )
     private data class AgentTurnExecution(
         val sessionId: String,

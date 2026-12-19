@@ -1,6 +1,8 @@
 package com.palmclaw.tools
 
+import com.palmclaw.BuildConfig
 import com.palmclaw.config.AppConfig
+import com.palmclaw.family.policy.KidEditionPolicy
 
 enum class BuiltInToolSettingsKind {
     None,
@@ -75,6 +77,7 @@ internal object BuiltInToolCatalog {
     fun find(toolName: String): BuiltInToolDescriptor? = descriptors.firstOrNull { it.toolName == toolName }
 
     fun isEnabled(config: AppConfig, toolName: String): Boolean {
+        if (BuildConfig.KID_EDITION && !KidEditionPolicy.isBuiltInToolAvailable(toolName)) return false
         val descriptor = find(toolName) ?: return true
         if (!descriptor.userManageable) return true
         if (toolName == "find" && !config.toolToggles.containsKey("find")) {

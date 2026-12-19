@@ -453,13 +453,24 @@ class ChatViewModel(
                         composerAttachmentError = null
                     )
                 }
-                runtimeExecutionGateway.runUserMessage(
-                    sessionId = sessionId,
-                    sessionTitle = sessionTitle,
-                    text = text,
-                    attachments = draftsSnapshot.map { it.attachment.toMessageAttachment() }
-                )
-                sessionCoordinator.refreshRecentMessages(sessionId)
+                val authority = environment.familyAuthorityProvider()
+                val usageLease = if (authority.actor.role.name == "CHILD" && environment.familyAuthorityProviderIsFamilyMode()) {
+                    val decision = environment.familyUsageGate.check(authority.actor.memberId)
+                    check(decision.allowed) { "USAGE_BLOCKED:${decision.state.name}" }
+                    environment.familyUsageGate.begin(authority.actor.memberId)
+                } else null
+                try {
+                    runtimeExecutionGateway.runUserMessageWithAuthority(
+                        sessionId = sessionId,
+                        sessionTitle = sessionTitle,
+                        text = text,
+                        attachments = draftsSnapshot.map { it.attachment.toMessageAttachment() },
+                        authority = authority
+                    )
+                    sessionCoordinator.refreshRecentMessages(sessionId)
+                } finally {
+                    usageLease?.finish()
+                }
             } catch (t: CancellationException) {
                 throw t
             } catch (t: Throwable) {
@@ -2025,10 +2036,11 @@ class ChatViewModel(
         _uiState.updateChatComposerState { it.copy(isGenerating = true) }
         generatingJob = viewModelScope.launch {
             try {
-                runtimeExecutionGateway.runUserMessage(
+                runtimeExecutionGateway.runUserMessageWithAuthority(
                     sessionId = AppSession.LOCAL_SESSION_ID,
                     sessionTitle = AppSession.LOCAL_SESSION_TITLE,
-                    text = text
+                    text = text,
+                    authority = environment.familyAuthorityProvider()
                 )
                 sessionCoordinator.refreshRecentMessages(AppSession.LOCAL_SESSION_ID)
                 configStore.markFirstRunAutoIntroCompleted()

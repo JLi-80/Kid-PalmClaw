@@ -5,6 +5,7 @@ import com.palmclaw.bus.MessageAttachment
 import com.palmclaw.bus.OutboundMessage
 import com.palmclaw.config.AlwaysOnConfig
 import com.palmclaw.config.ConfigStore
+import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.runtime.alwayson.AlwaysOnControl
 import com.palmclaw.runtime.alwayson.AlwaysOnStatus
 import com.palmclaw.runtime.alwayson.AlwaysOnTrigger
@@ -52,6 +53,14 @@ interface NormalRuntimeGateway {
         attachments: List<MessageAttachment> = emptyList()
     )
 
+    suspend fun runUserMessageWithAuthority(
+        sessionId: String,
+        sessionTitle: String,
+        text: String,
+        attachments: List<MessageAttachment> = emptyList(),
+        authority: TurnAuthority
+    ) = runUserMessage(sessionId, sessionTitle, text, attachments)
+
     suspend fun triggerHeartbeatNow(): String
 }
 
@@ -96,6 +105,19 @@ class RuntimeControllerGateway(
             sessionTitle = sessionTitle,
             text = text,
             attachments = attachments
+        )
+    }
+
+    override suspend fun runUserMessageWithAuthority(
+        sessionId: String,
+        sessionTitle: String,
+        text: String,
+        attachments: List<MessageAttachment>,
+        authority: TurnAuthority
+    ) {
+        RuntimeController.runUserMessageWithAuthority(
+            context = appProvider(), sessionId = sessionId, sessionTitle = sessionTitle,
+            text = text, attachments = attachments, authority = authority
         )
     }
 
@@ -179,6 +201,18 @@ class RuntimeApplicationService internal constructor(
             sessionTitle = sessionTitle,
             text = text,
             attachments = attachments
+        )
+    }
+
+    suspend fun runUserMessageWithAuthority(
+        sessionId: String,
+        sessionTitle: String,
+        text: String,
+        attachments: List<MessageAttachment> = emptyList(),
+        authority: TurnAuthority
+    ) {
+        normalRuntimeGateway.runUserMessageWithAuthority(
+            sessionId, sessionTitle, text, attachments, authority
         )
     }
 

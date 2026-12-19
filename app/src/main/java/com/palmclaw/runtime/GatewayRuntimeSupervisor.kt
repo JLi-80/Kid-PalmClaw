@@ -1,10 +1,12 @@
 package com.palmclaw.runtime
 
+import com.palmclaw.BuildConfig
 import android.app.Application
 import android.content.Context
 import com.palmclaw.AppContainer
 import com.palmclaw.bus.MessageAttachment
 import com.palmclaw.bus.OutboundMessage
+import com.palmclaw.family.model.TurnAuthority
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -45,6 +47,14 @@ internal interface GatewayRuntimeHandle {
         attachments: List<MessageAttachment> = emptyList()
     )
 
+    suspend fun runUserMessageWithAuthority(
+        sessionId: String,
+        sessionTitle: String,
+        text: String,
+        attachments: List<MessageAttachment> = emptyList(),
+        authority: TurnAuthority
+    ) = runUserMessage(sessionId, sessionTitle, text, attachments)
+
     suspend fun triggerHeartbeatNow(): String
 
     suspend fun processHeartbeatTick(): String?
@@ -77,8 +87,8 @@ private object RealGatewayRuntimeFactory : GatewayRuntimeFactory {
         return RealGatewayRuntimeHandle(
             GatewayRuntime(
                 app = app,
-                enableAutomation = true,
-                enableMcp = true,
+                enableAutomation = !BuildConfig.KID_EDITION,
+                enableMcp = !BuildConfig.KID_EDITION,
                 onStateChanged = onStateChanged,
                 dependencies = AppContainer.from(app).gatewayRuntimeDependencies
             )
@@ -114,6 +124,19 @@ private class RealGatewayRuntimeHandle(
             sessionTitle = sessionTitle,
             text = text,
             attachments = attachments
+        )
+    }
+
+    override suspend fun runUserMessageWithAuthority(
+        sessionId: String,
+        sessionTitle: String,
+        text: String,
+        attachments: List<MessageAttachment>,
+        authority: TurnAuthority
+    ) {
+        runtime.runUserMessage(
+            sessionId = sessionId, sessionTitle = sessionTitle, text = text,
+            attachments = attachments, authority = authority
         )
     }
 
@@ -215,6 +238,20 @@ object GatewayRuntimeSupervisor {
             sessionTitle = sessionTitle,
             text = text,
             attachments = attachments
+        )
+    }
+
+    suspend fun runUserMessageWithAuthority(
+        context: Context,
+        sessionId: String,
+        sessionTitle: String,
+        text: String,
+        attachments: List<MessageAttachment> = emptyList(),
+        authority: TurnAuthority
+    ) {
+        ensureStartedAndWait(context).runUserMessageWithAuthority(
+            sessionId = sessionId, sessionTitle = sessionTitle, text = text,
+            attachments = attachments, authority = authority
         )
     }
 

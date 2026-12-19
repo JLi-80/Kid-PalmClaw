@@ -1,0 +1,25 @@
+# PalmClaw 家庭模式（kid edition）实现说明
+
+状态：第一阶段基础实现。日期：2026-12-19。
+
+## 已落地
+
+- `com.palmclaw.family.model`：`ActorContext`、`TurnAuthority`、`GuardianGrant`、`Capability` 与 `AuthorizationDecision`。权限只来自宿主对象，不从提示词或模型输出读取。
+- `family.policy.DefaultCapabilityPolicy`：孩子固定白名单 + 家长须持短时、同成员、未过期、具 scope 的 grant；`UNCLASSIFIED` 永远拒绝。`ToolCapabilityResolver` 对工具动作分类（含 `device/open_url` 与其它 device 动作的区分）。
+- `family.auth.GuardianAuthManager`：PBKDF2-HMAC-SHA256 PIN verifier、失败退避、内存 grant、10 分钟过期；`FamilyControlService` 首次家庭建立与审计。
+- Room v7（`app/schemas/.../7.json`）：家庭状态、成员、关系、凭据、usage 三表、safety、destination、alert、voice profile、audit；`sessions.ownerMemberId`、`messages.actorMemberId/turnId` 为可空，旧数据留未归属。`MIGRATION_6_7` 只建新表/加列。
+- `ToolRegistry.toToolSpecList(authority)` 过滤可见工具；`execute(call, authority)` 在 `tool.run` 前返回结构 `permission_denied`。`AgentLoop.run` 把显式 `authority` 传到两处；`GatewayRuntime.runUserMessageWithAuthority` 逐级透传；`ChatViewModel` 家庭模式传本地孩子，未启用家庭模式仍走 legacy owner。
+- `UsageEvaluator`/`UsageGate`/`UsageLease`：每日分钟、可选时段、跨午夜拆分、extension、单调时钟 checkpoint。`ChatViewModel.sendMessageInternal` 在家庭模式孩子输入前 check，使用 lease 的 finally 结算。
+- `LexiconSafetyDetector`、`SafetySignalRecorder`、`SafetyPipeline`：四类信号的本地高精度规则、10 分钟桶去重、固定安全确认文案。Gateway 在本地孩子输入时先检测，`CRITICAL` 直接写安全回复并跳过工具 Agent loop。
+- `VoiceSuggestionPolicy`/`VoiceIdentityVerifier` 接口：声纹只返回建议、不能产生 grant；目前是接口和假实现，未接模型推理。
+- `GuardianCenterActivity` 基础页面：首次家庭设置、家长 PIN 解锁、解锁后显示成员/当日用量并可设 30 分钟额度；`MainActivity` 的抽屉有入口；`onStop` 清 grant。
+- 构建变体 `edition=full|kid`，`BuildConfig.KID_EDITION` 时关闭 MCP/automation runtime 并过滤部分跨会话工具。
+
+## 未完成 / 不可声称
+
+- `kid` 的 MCP、ClawHub、Cron/Heartbeat、Always-on、完整 channel、Office/PDF 解析仍未物理移到 `src/full`，依赖也仍在 common classpath；APK 大小未测量。此轮只落了 flavor 与运行时开关。若直接发布 kid，瘦身收益尚未兑现。
+- 家庭模式现有 guardian 是第一位主家长；多家长 UI/成员管理/添加第二家长未做。完整 `voice` 模型、音频采集、ASR、ONNX 依赖未做。
+- Safety 的 LLM 结构化分类器、输出前检测、通知 sender、告警重试/确认 UI 未接；目前是 rule baseline + DB pipeline + in-memory sender。
+- 数据隔离只有 DAO 过滤方法和 schema；`ChatRepository` 仍读全量 session，memory/workspace per-member 尚未改到物理路径。二阶段需把 `SessionDao.observeByOwner` 与 `MemoryScope` 接到 UI。
+- `SettingsCommandHandler` 已建立但没有逐个替换 `ChatViewModel` 的所有 `ConfigStore` 保存方法；不可把本版本当成完整权限门禁上线。
+- Android instrumentation 未在新环境执行；仅编译了 androidTest（含新增 `AppDatabaseFamilyMigrationTest`）。需真机/模拟器跑 Room migration 和 UI。

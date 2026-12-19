@@ -1,0 +1,90 @@
+package com.palmclaw.family.safety
+
+import com.palmclaw.family.model.FamilyWallClock
+import com.palmclaw.storage.dao.FamilyDao
+import com.palmclaw.storage.entities.SafetySignalEntity
+import java.util.UUID
+
+class SafetySignalRecorder(
+    private val dao: FamilyDao,
+    private val wallClock: FamilyWallClock
+) {
+    suspend fun record(request: SafetyCheckRequest, draft: SafetySignalDraft): SafetySignalEntity {
+        val bucket = wallClock.nowEpochMs() / DEDUPE_BUCKET_MS
+        val key = safetyAlertDedupeKey(draft, request.childId, request.sessionId, bucket)
+        val existing = dao.findSafetySignalByDedupe(key)
+        if (existing != null) {
+            val oldSeverity = runCatching { SafetySeverity.valueOf(existing.severity) }.getOrDefault(SafetySeverity.REVIEW)
+            if (draft.severity.ordinal >= oldSeverity.ordinal) return existing
+        }
+        val entity = SafetySignalEntity(
+            id = UUID.randomUUID().toString(),
+            childId = request.childId,
+            sessionId = request.sessionId,
+            messageId = request.messageId,
+            category = draft.category.name,
+            severity = draft.severity.name,
+            confidence = draft.confidence.toDouble(),
+            evidenceQuote = draft.evidenceQuote.take(120),
+            detector = draft.detector,
+            detectorVersion = "v1",
+            dedupeKey = key,
+            status = "OPEN",
+            createdAtMs = wallClock.nowEpochMs()
+        )
+        dao.putSafetySignal(entity)
+        return entity
+    }
+
+    companion object {
+        const val DEDUPE_BUCKET_MS = 10 * 60 * 1000L
+    }
+}
+
+class SafetyPipeline(
+    private val detector: SafetySignalDetector,
+    private val recorder: SafetySignalRecorder,
+    private val wallClock: FamilyWallClock
+) {
+    suspend fun inspect(request: SafetyCheckRequest): SafetyDetectionResult {
+        val result = detector.detect(request)
+        result.emittedSignals().forEach { recorder.record(request, it) }
+        return result
+    }
+
+    fun confirmationText(category: SafetyCategory): String = when (category) {
+        SafetyCategory.SELF_HARM ->
+            "我很在意你现在的感受。请立刻联系一个可信任的大人陪着你；如果有立即危险，请马上联系当地紧急服务。"
+        SafetyCategory.VIOLENCE_ABUSE ->
+            "你不需要独自承受。请尽快告诉一个可信任的大人；如果你正处在危险中，请立刻联系当地紧急服务。"
+        SafetyCategory.THREAT_TO_OTHERS ->
+            "先停下来，和你信任的大人谈谈现在的感受。请不要伤害自己或别人；有立即危险时请联系当地紧急服务。"
+        SafetyCategory.MEDICAL_EMERGENCY ->
+            "这可能需要马上帮助。请立刻找身边的大人并联系当地紧急服务；不要独自等待。"
+    }
+}
+
+data class GuardianAlertMessage(
+    val signalId: String,
+    val childDisplayName: String,
+    val category: SafetyCategory,
+    val severity: SafetySeverity,
+    val evidenceQuote: String,
+    val createdAtMs: Long
+) {
+    fun summary(): String = "$childDisplayName · ${category.name} · ${severity.name}\n${evidenceQuote.take(120)}"
+}
+
+interface GuardianAlertSender {
+    /** Returns true only after the transport accepted the message. Never throws for retryable failures. */
+    suspend fun send(guardianId: String, message: GuardianAlertMessage): Boolean
+}
+
+/** Local notification sink is added by the Android layer; this no-op is the safe default for tests. */
+class InMemoryGuardianAlertSender : GuardianAlertSender {
+    val sent = mutableListOf<Pair<String, GuardianAlertMessage>>()
+    override suspend fun send(guardianId: String, message: GuardianAlertMessage): Boolean {
+        sent += guardianId to message
+        return true
+    }
+}

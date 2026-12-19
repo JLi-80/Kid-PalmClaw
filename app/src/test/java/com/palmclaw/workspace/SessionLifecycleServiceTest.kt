@@ -209,6 +209,17 @@ class SessionLifecycleServiceTest {
 
         override suspend fun getAll(): List<SessionEntity> = sessions.values.toList()
 
+        override fun observeByOwner(memberId: String): Flow<List<SessionEntity>> = observed
+
+        override suspend fun getByOwner(memberId: String): List<SessionEntity> =
+            sessions.values.filter { it.ownerMemberId == memberId }
+
+        override suspend fun setOwner(sessionId: String, memberId: String?) {
+            val existing = sessions[sessionId] ?: return
+            sessions[sessionId] = existing.copy(ownerMemberId = memberId)
+            publish()
+        }
+
         private fun publish() {
             observed.value = sessions.values.toList()
         }

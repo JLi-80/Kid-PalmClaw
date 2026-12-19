@@ -32,4 +32,13 @@ interface SessionDao {
 
     @Query("SELECT * FROM sessions ORDER BY updatedAt DESC, createdAt DESC")
     suspend fun getAll(): List<SessionEntity>
+
+    @Query("SELECT * FROM sessions WHERE ownerMemberId = :memberId ORDER BY updatedAt DESC, createdAt DESC")
+    fun observeByOwner(memberId: String): Flow<List<SessionEntity>>
+
+    @Query("SELECT * FROM sessions WHERE ownerMemberId = :memberId ORDER BY updatedAt DESC, createdAt DESC")
+    suspend fun getByOwner(memberId: String): List<SessionEntity>
+
+    @Query("UPDATE sessions SET ownerMemberId = :memberId WHERE id = :sessionId")
+    suspend fun setOwner(sessionId: String, memberId: String?)
 }

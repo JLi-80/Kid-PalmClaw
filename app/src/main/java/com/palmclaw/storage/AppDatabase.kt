@@ -8,17 +8,36 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.palmclaw.storage.dao.AttachmentRecordDao
 import com.palmclaw.storage.dao.CronJobDao
+import com.palmclaw.storage.dao.FamilyDao
 import com.palmclaw.storage.dao.MessageDao
 import com.palmclaw.storage.dao.SessionDao
 import com.palmclaw.storage.entities.AttachmentRecordEntity
+import com.palmclaw.storage.entities.AuditEventEntity
+import com.palmclaw.storage.entities.FamilyMemberEntity
+import com.palmclaw.storage.entities.FamilyStateEntity
+import com.palmclaw.storage.entities.GuardianAlertDestinationEntity
+import com.palmclaw.storage.entities.GuardianAlertEntity
+import com.palmclaw.storage.entities.GuardianChildLinkEntity
+import com.palmclaw.storage.entities.GuardianCredentialEntity
+import com.palmclaw.storage.entities.SafetySignalEntity
+import com.palmclaw.storage.entities.UsageDailyEntity
+import com.palmclaw.storage.entities.UsageExtensionEntity
+import com.palmclaw.storage.entities.UsagePolicyEntity
+import com.palmclaw.storage.entities.VoiceProfileEntity
 import com.palmclaw.storage.entities.CronJobEntity
 import com.palmclaw.storage.entities.MessageEntity
 import com.palmclaw.storage.entities.SessionEntity
 import java.util.UUID
 
 @Database(
-    entities = [MessageEntity::class, SessionEntity::class, CronJobEntity::class, AttachmentRecordEntity::class],
-    version = 6,
+    entities = [
+        MessageEntity::class, SessionEntity::class, CronJobEntity::class, AttachmentRecordEntity::class,
+        FamilyStateEntity::class, FamilyMemberEntity::class, GuardianChildLinkEntity::class, GuardianCredentialEntity::class,
+        UsagePolicyEntity::class, UsageDailyEntity::class, UsageExtensionEntity::class,
+        SafetySignalEntity::class, GuardianAlertDestinationEntity::class, GuardianAlertEntity::class,
+        VoiceProfileEntity::class, AuditEventEntity::class
+    ],
+    version = 7,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +45,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
     abstract fun cronJobDao(): CronJobDao
     abstract fun attachmentRecordDao(): AttachmentRecordDao
+    abstract fun familyDao(): FamilyDao
 
     companion object {
         @Volatile
@@ -43,6 +63,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_3_4)
                     .addMigrations(MIGRATION_4_5)
                     .addMigrations(MIGRATION_5_6)
+                    .addMigrations(MIGRATION_6_7)
                     .build()
                     .also { INSTANCE = it }
             }
@@ -314,5 +335,29 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("PRAGMA foreign_keys=ON")
             }
         }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sessions ADD COLUMN ownerMemberId TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN actorMemberId TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN turnId TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sessions_ownerMemberId_updatedAt ON sessions(ownerMemberId, updatedAt)")
+
+                db.execSQL("""CREATE TABLE IF NOT EXISTS family_state (id INTEGER NOT NULL, modeEnabled INTEGER NOT NULL, ownerGuardianId TEXT, createdAtMs INTEGER NOT NULL, PRIMARY KEY(id))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS family_members (id TEXT NOT NULL, role TEXT NOT NULL, displayName TEXT NOT NULL, ageBand TEXT, active INTEGER NOT NULL, createdAtMs INTEGER NOT NULL, PRIMARY KEY(id))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS guardian_child_links (guardianId TEXT NOT NULL, childId TEXT NOT NULL, createdAtMs INTEGER NOT NULL, PRIMARY KEY(guardianId, childId))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS guardian_credentials (memberId TEXT NOT NULL, saltBase64 TEXT NOT NULL, pinHashBase64 TEXT NOT NULL, iterations INTEGER NOT NULL, failedAttempts INTEGER NOT NULL, lockedUntilEpochMs INTEGER NOT NULL, biometricAllowed INTEGER NOT NULL, PRIMARY KEY(memberId))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS usage_policies (childId TEXT NOT NULL, enabled INTEGER NOT NULL, dailyMinutes INTEGER NOT NULL, allowedWindowsJson TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(childId))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS usage_daily (childId TEXT NOT NULL, localDate TEXT NOT NULL, usedMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(childId, localDate))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS usage_extensions (id TEXT NOT NULL, childId TEXT NOT NULL, localDate TEXT NOT NULL, minutes INTEGER NOT NULL, grantedByMemberId TEXT NOT NULL, createdAtMs INTEGER NOT NULL, PRIMARY KEY(id))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS safety_signals (id TEXT NOT NULL, childId TEXT NOT NULL, sessionId TEXT NOT NULL, messageId INTEGER, category TEXT NOT NULL, severity TEXT NOT NULL, confidence REAL NOT NULL, evidenceQuote TEXT NOT NULL, detector TEXT NOT NULL, detectorVersion TEXT NOT NULL, dedupeKey TEXT NOT NULL, status TEXT NOT NULL, createdAtMs INTEGER NOT NULL, PRIMARY KEY(id))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS guardian_alert_destinations (id TEXT NOT NULL, guardianId TEXT NOT NULL, kind TEXT NOT NULL, endpoint TEXT NOT NULL, secretRef TEXT, enabled INTEGER NOT NULL, verifiedAtMs INTEGER, PRIMARY KEY(id))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS guardian_alerts (id TEXT NOT NULL, signalId TEXT NOT NULL, guardianId TEXT NOT NULL, destinationId TEXT, status TEXT NOT NULL, attemptCount INTEGER NOT NULL, lastAttemptAtMs INTEGER, deliveredAtMs INTEGER, acknowledgedAtMs INTEGER, PRIMARY KEY(id))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS voice_profiles (memberId TEXT NOT NULL, modelId TEXT NOT NULL, modelVersion TEXT NOT NULL, embeddingCiphertext BLOB NOT NULL, threshold REAL NOT NULL, createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(memberId))""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, atMs INTEGER NOT NULL, actorMemberId TEXT, actionCode TEXT NOT NULL, targetType TEXT, targetId TEXT, outcome TEXT NOT NULL, reasonCode TEXT, metadataJson TEXT)""")
+                db.query("PRAGMA foreign_key_check").use { cursor -> check(!cursor.moveToFirst()) { "Foreign key check failed during migration 6 to 7" } }
+            }
+        }
+
     }
 }

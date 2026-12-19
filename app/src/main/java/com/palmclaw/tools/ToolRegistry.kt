@@ -2,6 +2,13 @@ package com.palmclaw.tools
 
 import android.util.Log
 import com.palmclaw.providers.ToolCall
+import com.palmclaw.family.model.AuthorizationDecision
+import com.palmclaw.family.model.CapabilityRequest
+import com.palmclaw.family.model.FamilyElapsedClock
+import com.palmclaw.family.model.TurnAuthority
+import com.palmclaw.family.policy.CapabilityPolicy
+import com.palmclaw.family.policy.DefaultCapabilityPolicy
+import com.palmclaw.family.policy.ToolCapabilityResolver
 import com.palmclaw.providers.ToolSpec
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.CancellationException
@@ -44,7 +51,9 @@ data class OwnedToolRemoveResult(
 class ToolRegistry(
     initialTools: Map<String, Tool>,
     private val timeoutMsProvider: () -> Long = { 60_000L },
-    private val debugLog: (String) -> Unit = { message -> Log.d(TAG, message) }
+    private val debugLog: (String) -> Unit = { message -> Log.d(TAG, message) },
+    private val capabilityPolicy: CapabilityPolicy? = null,
+    private val capabilityResolver: ToolCapabilityResolver = ToolCapabilityResolver()
 ) {
     private val mutationLock = Any()
 
@@ -56,8 +65,14 @@ class ToolRegistry(
     private val argumentsValidator = ToolArgumentsValidator()
     private val errorHint = "\n\n[$ERROR_RECOVERY_HINT]"
 
-    fun toToolSpecList(): List<ToolSpec> {
-        return state.tools.values.map {
+    fun toToolSpecList(authority: TurnAuthority = TurnAuthority.system()): List<ToolSpec> {
+        val policy = capabilityPolicy
+        return state.tools.values.filter { tool ->
+            policy == null || policy.authorize(
+                authority,
+                CapabilityRequest(capabilityResolver.resolve(tool.name))
+            ) is AuthorizationDecision.Allow
+        }.map {
             ToolSpec(name = it.name, description = it.description, parameters = it.jsonSchema)
         }
     }
@@ -207,7 +222,7 @@ class ToolRegistry(
 
     operator fun contains(name: String): Boolean = has(name)
 
-    suspend fun execute(call: ToolCall): ToolResult {
+    suspend fun execute(call: ToolCall, authority: TurnAuthority = TurnAuthority.system()): ToolResult {
         val defaultTimeoutMs = timeoutMsProvider().coerceAtLeast(1_000L)
         var effectiveTimeoutMs = defaultTimeoutMs
         val tool = state.tools[call.name]
@@ -249,6 +264,25 @@ class ToolRegistry(
                     metadata = buildJsonObject {
                         put("error", "invalid_parameters")
                         put("error_count", validationErrors.size)
+                    }
+                )
+            }
+
+            val authorization = capabilityPolicy?.authorize(
+                authority,
+                CapabilityRequest(
+                    capability = capabilityResolver.resolve(tool.name, parsedArgs),
+                    arguments = parsedArgs
+                )
+            )
+            if (authorization is AuthorizationDecision.Deny) {
+                return ToolResult(
+                    toolCallId = call.id,
+                    content = "Tool '${call.name}' is not permitted for the current actor.",
+                    isError = true,
+                    metadata = buildJsonObject {
+                        put("error", "permission_denied")
+                        put("reason", authorization.code.name)
                     }
                 )
             }

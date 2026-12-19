@@ -3,6 +3,7 @@ package com.palmclaw.runtime
 import android.content.Context
 import com.palmclaw.bus.MessageAttachment
 import com.palmclaw.bus.OutboundMessage
+import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.mcp.McpRuntimeSnapshot
 import kotlinx.coroutines.flow.StateFlow
 
@@ -55,6 +56,20 @@ object RuntimeController {
             sessionTitle = sessionTitle,
             text = text,
             attachments = attachments
+        )
+    }
+
+    suspend fun runUserMessageWithAuthority(
+        context: Context,
+        sessionId: String,
+        sessionTitle: String,
+        text: String,
+        attachments: List<MessageAttachment> = emptyList(),
+        authority: TurnAuthority
+    ) {
+        GatewayRuntimeSupervisor.runUserMessageWithAuthority(
+            context = context, sessionId = sessionId, sessionTitle = sessionTitle,
+            text = text, attachments = attachments, authority = authority
         )
     }
 

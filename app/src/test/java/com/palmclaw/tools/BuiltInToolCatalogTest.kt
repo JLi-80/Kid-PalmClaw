@@ -1,5 +1,6 @@
 package com.palmclaw.tools
 
+import com.palmclaw.BuildConfig
 import com.palmclaw.config.AppConfig
 import com.palmclaw.config.AppLimits
 import org.junit.Assert.assertEquals
@@ -36,7 +37,8 @@ class BuiltInToolCatalogTest {
         )
 
         assertTrue(BuiltInToolCatalog.isEnabled(config, "message"))
-        assertTrue(BuiltInToolCatalog.isEnabled(config, "sessions_send"))
+        if (BuildConfig.KID_EDITION) assertFalse(BuiltInToolCatalog.isEnabled(config, "sessions_send"))
+        else assertTrue(BuiltInToolCatalog.isEnabled(config, "sessions_send"))
         assertTrue(BuiltInToolCatalog.isEnabled(config, "workspace_get"))
         assertFalse(BuiltInToolCatalog.isEnabled(config, "web_search"))
     }

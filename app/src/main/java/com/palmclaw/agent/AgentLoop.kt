@@ -2,6 +2,7 @@ package com.palmclaw.agent
 
 import android.util.Log
 import com.palmclaw.bus.MessageAttachment
+import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.config.AppLimits
 import com.palmclaw.memory.MemoryStore
 import com.palmclaw.providers.LlmProvider
@@ -62,7 +63,9 @@ class AgentLoop(
         blockedTools: Set<String> = emptySet(),
         onUserMessageAppended: (suspend (Long) -> Unit)? = null,
         inputRole: String = "user",
-        appendInputMessage: Boolean = true
+        appendInputMessage: Boolean = true,
+        authority: TurnAuthority = TurnAuthority.system(),
+        turnId: String? = null
     ) = withContext(sessionContext(sessionId)) {
         var cancelled = false
         try {
@@ -72,7 +75,9 @@ class AgentLoop(
                     sessionId = sessionId,
                     role = normalizedRole,
                     content = newUserText,
-                    attachments = inputAttachments
+                    attachments = inputAttachments,
+                    actorMemberId = authority.actor.memberId,
+                    turnId = turnId
                 )
                 onUserMessageAppended?.invoke(appendedUserMessageId)
                 logInfo("input message appended; session=$sessionId, role=$normalizedRole, chars=${newUserText.length}")
@@ -103,7 +108,7 @@ class AgentLoop(
 
             for (round in 1..maxRounds) {
                 logInfo("round $round start")
-                val toolSpec = toolRegistry.toToolSpecList()
+                val toolSpec = toolRegistry.toToolSpecList(authority)
 
                 val turn = requestNonStreamTurn(
                     sessionId = sessionId,
@@ -132,7 +137,7 @@ class AgentLoop(
                             isError = true
                         )
                     } else {
-                        toolRegistry.execute(call)
+                        toolRegistry.execute(call, authority)
                     }
                     val safeContent = truncateToolResult(result.content, toolResultMaxChars)
                     repository.appendToolMessage(

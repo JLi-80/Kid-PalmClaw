@@ -159,6 +159,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.palmclaw.R
+import com.palmclaw.family.ui.GuardianCenterActivity
 import com.palmclaw.config.AppLimits
 import com.palmclaw.config.AppSession
 import com.palmclaw.providers.ProviderCatalog
@@ -681,6 +682,10 @@ fun ChatScreen(vm: ChatViewModel) {
                     settingsPageName = SettingsPanelPage.Home.name
                     mainSurfaceName = MainSurface.Settings.name
                     uiScope.launch { drawerState.close() }
+                },
+                onOpenGuardianCenter = {
+                    uiScope.launch { drawerState.close() }
+                    context.startActivity(android.content.Intent(context, GuardianCenterActivity::class.java))
                 }
             )
         }

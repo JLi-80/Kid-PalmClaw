@@ -25,5 +25,7 @@ data class MessageEntity(
     val createdAt: Long,
     val toolCallJson: String? = null,
     val toolResultJson: String? = null,
-    val attachmentsJson: String? = null
+    val attachmentsJson: String? = null,
+    val actorMemberId: String? = null,
+    val turnId: String? = null
 )

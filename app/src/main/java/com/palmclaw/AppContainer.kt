@@ -1,6 +1,7 @@
 package com.palmclaw
 
 import android.app.Application
+import android.os.SystemClock
 import android.util.Log
 import com.palmclaw.attachments.AttachmentRecordRepository
 import com.palmclaw.attachments.AttachmentTransferService
@@ -20,6 +21,21 @@ import com.palmclaw.channels.ProcessChannelRuntimeSnapshotSource
 import com.palmclaw.channels.TelegramApiDiscoveryClient
 import com.palmclaw.config.AppStoragePaths
 import com.palmclaw.config.ConfigStore
+import com.palmclaw.family.auth.FamilyControlService
+import com.palmclaw.family.auth.GuardianAuthManager
+import com.palmclaw.family.auth.SettingsCommandHandler
+import com.palmclaw.family.data.FamilyRepository
+import com.palmclaw.family.data.RoomGuardianCredentialStore
+import com.palmclaw.family.data.RoomUsageLedger
+import com.palmclaw.family.usage.RoomUsagePolicyStore
+import com.palmclaw.family.usage.UsageEvaluator
+import com.palmclaw.family.usage.UsageGate
+import com.palmclaw.family.model.FamilyElapsedClock
+import com.palmclaw.family.model.FamilyWallClock
+import com.palmclaw.family.safety.LexiconSafetyDetector
+import com.palmclaw.family.safety.SafetyPipeline
+import com.palmclaw.family.safety.SafetySignalRecorder
+import com.palmclaw.family.policy.DefaultCapabilityPolicy
 import com.palmclaw.cron.CronLogStore
 import com.palmclaw.cron.CronRepository
 import com.palmclaw.cron.CronService
@@ -85,6 +101,36 @@ class AppContainer(private val app: Application) {
     val attachmentRecordRepository: AttachmentRecordRepository = AttachmentRecordRepository(
         attachmentRecordDao = database.attachmentRecordDao(),
         messageDao = database.messageDao()
+    )
+    val familyRepository: FamilyRepository = FamilyRepository(
+        dao = database.familyDao(),
+        wallClock = FamilyWallClock { System.currentTimeMillis() }
+    )
+    val guardianCredentialStore: RoomGuardianCredentialStore = RoomGuardianCredentialStore(database.familyDao())
+    val guardianAuthManager: GuardianAuthManager = GuardianAuthManager(
+        credentialStore = guardianCredentialStore,
+        elapsedClock = FamilyElapsedClock { SystemClock.elapsedRealtime() },
+        wallClock = FamilyWallClock { System.currentTimeMillis() }
+    )
+    val usageLedger: RoomUsageLedger = RoomUsageLedger(database.familyDao())
+    val familyUsageGate: UsageGate = UsageGate(
+        ledger = usageLedger,
+        policies = RoomUsagePolicyStore(database.familyDao()),
+        evaluator = UsageEvaluator(),
+        elapsedClock = FamilyElapsedClock { SystemClock.elapsedRealtime() },
+        wallClock = FamilyWallClock { System.currentTimeMillis() }
+    )
+    val familySafetyPipeline: SafetyPipeline = SafetyPipeline(
+        detector = LexiconSafetyDetector(),
+        recorder = SafetySignalRecorder(database.familyDao(), FamilyWallClock { System.currentTimeMillis() }),
+        wallClock = FamilyWallClock { System.currentTimeMillis() }
+    )
+    val familyCapabilityPolicy: DefaultCapabilityPolicy = DefaultCapabilityPolicy(
+        FamilyElapsedClock { SystemClock.elapsedRealtime() }
+    )
+    val familyControlService: FamilyControlService = FamilyControlService(familyRepository, guardianAuthManager)
+    val familySettingsCommandHandler: SettingsCommandHandler = SettingsCommandHandler(
+        guardianAuthManager, familyCapabilityPolicy
     )
     val messageRepository: MessageRepository = MessageRepository(
         dao = database.messageDao(),

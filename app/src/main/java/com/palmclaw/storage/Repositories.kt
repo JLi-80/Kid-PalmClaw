@@ -65,32 +65,46 @@ class MessageRepository(
     suspend fun appendUserMessage(
         sessionId: String,
         content: String,
-        attachments: List<MessageAttachment> = emptyList()
+        attachments: List<MessageAttachment> = emptyList(),
+        actorMemberId: String? = null,
+        turnId: String? = null
     ): Long {
-        return append(sessionId = sessionId, role = "user", content = content, attachments = attachments)
+        return append(
+            sessionId = sessionId, role = "user", content = content, attachments = attachments,
+            actorMemberId = actorMemberId, turnId = turnId
+        )
     }
 
     suspend fun appendMessage(
         sessionId: String,
         role: String,
         content: String,
-        attachments: List<MessageAttachment> = emptyList()
+        attachments: List<MessageAttachment> = emptyList(),
+        actorMemberId: String? = null,
+        turnId: String? = null
     ): Long {
-        return append(sessionId = sessionId, role = role, content = content, attachments = attachments)
+        return append(
+            sessionId = sessionId, role = role, content = content, attachments = attachments,
+            actorMemberId = actorMemberId, turnId = turnId
+        )
     }
 
     suspend fun appendAssistantMessage(
         sessionId: String,
         content: String,
         toolCallJson: String? = null,
-        attachments: List<MessageAttachment> = emptyList()
+        attachments: List<MessageAttachment> = emptyList(),
+        actorMemberId: String? = null,
+        turnId: String? = null
     ): Long {
         return append(
             sessionId = sessionId,
             role = "assistant",
             content = content,
             toolCallJson = toolCallJson,
-            attachments = attachments
+            attachments = attachments,
+            actorMemberId = actorMemberId,
+            turnId = turnId
         )
     }
 
@@ -98,14 +112,18 @@ class MessageRepository(
         sessionId: String,
         content: String,
         toolResultJson: String? = null,
-        attachments: List<MessageAttachment> = emptyList()
+        attachments: List<MessageAttachment> = emptyList(),
+        actorMemberId: String? = null,
+        turnId: String? = null
     ): Long {
         return append(
             sessionId = sessionId,
             role = "tool",
             content = content,
             toolResultJson = toolResultJson,
-            attachments = attachments
+            attachments = attachments,
+            actorMemberId = actorMemberId,
+            turnId = turnId
         )
     }
 
@@ -164,7 +182,9 @@ class MessageRepository(
         content: String,
         toolCallJson: String? = null,
         toolResultJson: String? = null,
-        attachments: List<MessageAttachment> = emptyList()
+        attachments: List<MessageAttachment> = emptyList(),
+        actorMemberId: String? = null,
+        turnId: String? = null
     ): Long = withContext(Dispatchers.IO) {
         val writeMessage = suspend {
             val messageId = dao.insert(
@@ -175,7 +195,9 @@ class MessageRepository(
                     createdAt = System.currentTimeMillis(),
                     toolCallJson = toolCallJson,
                     toolResultJson = toolResultJson,
-                    attachmentsJson = MessageAttachmentJsonCodec.encode(attachments)
+                    attachmentsJson = MessageAttachmentJsonCodec.encode(attachments),
+                    actorMemberId = actorMemberId,
+                    turnId = turnId
                 )
             )
             attachmentRecordRepository?.replaceForMessage(

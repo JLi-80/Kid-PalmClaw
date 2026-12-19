@@ -6,6 +6,7 @@ import com.palmclaw.bus.OutboundMessage
 import com.palmclaw.config.AlwaysOnConfig
 import com.palmclaw.config.ChannelsConfig
 import com.palmclaw.config.ConfigStore
+import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.config.SessionChannelBinding
 import com.palmclaw.runtime.RuntimeApplicationService
 import com.palmclaw.runtime.RuntimeControllerStatus
@@ -288,6 +289,14 @@ interface RuntimeExecutionGateway {
         attachments: List<MessageAttachment> = emptyList()
     )
 
+    suspend fun runUserMessageWithAuthority(
+        sessionId: String,
+        sessionTitle: String,
+        text: String,
+        attachments: List<MessageAttachment> = emptyList(),
+        authority: TurnAuthority
+    ) = runUserMessage(sessionId, sessionTitle, text, attachments)
+
     suspend fun triggerHeartbeatNow(): String
 }
 
@@ -343,6 +352,18 @@ class RuntimeApplicationGateway internal constructor(
     ) {
         withContext(Dispatchers.Default) {
             service.runUserMessage(sessionId, sessionTitle, text, attachments)
+        }
+    }
+
+    override suspend fun runUserMessageWithAuthority(
+        sessionId: String,
+        sessionTitle: String,
+        text: String,
+        attachments: List<MessageAttachment>,
+        authority: TurnAuthority
+    ) {
+        withContext(Dispatchers.Default) {
+            service.runUserMessageWithAuthority(sessionId, sessionTitle, text, attachments, authority)
         }
     }
 
