@@ -20,11 +20,17 @@ interface RuntimeModeConfigGateway {
 }
 
 class ConfigStoreRuntimeModeConfigGateway(
-    private val configStore: ConfigStore
+    private val configStore: ConfigStore,
+    private val legacyWriteBlocked: () -> Boolean = { false }
 ) : RuntimeModeConfigGateway {
     override fun getAlwaysOnConfig(): AlwaysOnConfig = configStore.getAlwaysOnConfig()
 
     override fun saveAlwaysOnConfig(config: AlwaysOnConfig) {
+        if (legacyWriteBlocked()) {
+            throw com.palmclaw.family.auth.CapabilityDeniedException(
+                com.palmclaw.family.model.CapabilityDenial.ROLE_NOT_ALLOWED
+            )
+        }
         configStore.saveAlwaysOnConfig(config)
     }
 }

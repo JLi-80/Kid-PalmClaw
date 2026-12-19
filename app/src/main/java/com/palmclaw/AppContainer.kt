@@ -289,7 +289,10 @@ class AppContainer(private val app: Application) {
     )
     val runtimeApplicationService: RuntimeApplicationService = RuntimeApplicationService(
         appProvider = { app },
-        modeConfigGateway = ConfigStoreRuntimeModeConfigGateway(configStore),
+        modeConfigGateway = ConfigStoreRuntimeModeConfigGateway(
+            configStore = configStore,
+            legacyWriteBlocked = { familyRepository.isFamilyModeEnabledCached() }
+        ),
         alwaysOnControl = alwaysOnCoordinator
     )
     private val runtimeForegroundLifecycleCoordinator = RuntimeForegroundLifecycleCoordinator(
