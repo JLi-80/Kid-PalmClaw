@@ -9,7 +9,9 @@ import com.palmclaw.family.model.FamilyWallClock
 import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.family.policy.DefaultCapabilityPolicy
 import com.palmclaw.family.safety.GuardianAlertDestinationService
+import com.palmclaw.family.safety.GuardianAlertMessage
 import com.palmclaw.family.safety.GuardianAlertSecretStore
+import com.palmclaw.family.safety.GuardianDestinationSender
 import com.palmclaw.family.safety.GuardianSafetyCenter
 import com.palmclaw.family.safety.GuardianSafetyCenterStore
 import com.palmclaw.storage.entities.AuditEventEntity
@@ -60,6 +62,16 @@ class GuardianSafetyCenterTest {
             if (value == null) values.remove(secretRef) else values[secretRef] = value
         }
         override fun remove(secretRef: String) { values.remove(secretRef) }
+    }
+
+    private class FakeDestinationSender : GuardianDestinationSender {
+        var accepts = true
+        var probes = 0
+        override suspend fun send(destination: GuardianAlertDestinationEntity, message: GuardianAlertMessage): Boolean = accepts
+        override suspend fun sendVerification(destination: GuardianAlertDestinationEntity): Boolean {
+            probes++
+            return accepts
+        }
     }
 
     private class Fixture {
@@ -139,6 +151,22 @@ class GuardianSafetyCenterTest {
         service.remove(f.authority, created.id)
         assertTrue(f.store.destinations.isEmpty())
         assertNull(f.secrets.get(created.secretRef!!))
+    }
+
+    @Test fun verifyStampsVerifiedAtOnlyWhenProbeSucceeds() = runBlocking {
+        val f = Fixture()
+        f.setUp()
+        val sender = FakeDestinationSender()
+        val service = GuardianAlertDestinationService(f.store, f.handler, f.secrets, sender, FamilyWallClock { 777L })
+        val created = service.addWebhook(f.authority, "https://example.test/hook")
+
+        assertTrue(service.verify(f.authority, created.id))
+        assertEquals(777L, f.store.destinations.single().verifiedAtMs)
+        assertEquals(1, sender.probes)
+
+        sender.accepts = false
+        assertTrue(!service.verify(f.authority, created.id))
+        assertEquals(777L, f.store.destinations.single().verifiedAtMs)
     }
 
     @Test fun destinationServiceRejectsNonHttpsWebhook() = runBlocking {

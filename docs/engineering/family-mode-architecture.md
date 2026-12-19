@@ -79,3 +79,10 @@
 - GatewayRuntime 的输入/输出安全检测补上 `recentContext`（最近 8 条消息）。
 - 新单测 `HttpGuardianDestinationSenderTest`、`GuardianSafetyCenterTest`。
 - 未做：destination 发送验证（verifiedAtMs）、多 guardian UI、点名某位 guardian 的排除、Voice。
+
+## 2026-12-19 告警通道验证
+
+- `GuardianDestinationSender.sendVerification` 默认 false，`HttpGuardianDestinationSender` 实现 WEBHOOK 小探针（`palmclaw.guardian_alert.test`）与 TELEGRAM 固定测试文案。
+- `GuardianAlertDestinationService.verify(authority, id)`：走 grant 门禁，探针成功才把 `guardian_alert_destinations.verifiedAtMs` 写成当前时间。
+- 家长中心告警通道显示「已验证 / 未验证」，有「验证」按钮；新增通道后自动验证一次。
+- 新单测：`HttpGuardianDestinationSenderTest` 增加 verification 用例，`GuardianSafetyCenterTest` 增加 verify 用例。

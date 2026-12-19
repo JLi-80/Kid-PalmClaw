@@ -98,7 +98,9 @@ class GuardianSafetyCenter(
 class GuardianAlertDestinationService(
     private val store: GuardianSafetyCenterStore,
     private val commandHandler: SettingsCommandHandler,
-    private val secretStore: GuardianAlertSecretStore
+    private val secretStore: GuardianAlertSecretStore,
+    private val destinationSender: GuardianDestinationSender? = null,
+    private val wallClock: FamilyWallClock = FamilyWallClock { 0L }
 ) {
     suspend fun list(authority: TurnAuthority): List<GuardianAlertDestinationEntity> {
         requireRead(authority)
@@ -160,6 +162,20 @@ class GuardianAlertDestinationService(
             store.deleteAlertDestination(id)
             current.secretRef?.let(secretStore::remove)
         }
+    }
+
+    suspend fun verify(authority: TurnAuthority, id: String): Boolean {
+        val destination = commandHandler.run<GuardianAlertDestinationEntity?>(authority) {
+            val current = store.getAlertDestination(id) ?: return@run null
+            require(current.guardianId == authority.actor.memberId) { "destination not owned" }
+            current
+        } ?: return false
+        val sender = destinationSender ?: return false
+        val ok = sender.sendVerification(destination)
+        if (ok) {
+            store.putAlertDestination(destination.copy(verifiedAtMs = wallClock.nowEpochMs()))
+        }
+        return ok
     }
 
     private fun requireRead(authority: TurnAuthority) {

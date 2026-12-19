@@ -175,7 +175,9 @@ class AppContainer(private val app: Application) {
     val guardianAlertDestinationService: GuardianAlertDestinationService = GuardianAlertDestinationService(
         store = guardianSafetyCenterStore,
         commandHandler = familySettingsCommandHandler,
-        secretStore = guardianAlertSecretStore
+        secretStore = guardianAlertSecretStore,
+        destinationSender = guardianDestinationSender,
+        wallClock = FamilyWallClock { System.currentTimeMillis() }
     )
     val companionProfileRepository: CompanionProfileRepository = CompanionProfileRepository(
         dao = database.companionDao(),

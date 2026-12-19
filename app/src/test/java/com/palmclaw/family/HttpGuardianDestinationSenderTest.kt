@@ -117,4 +117,23 @@ class HttpGuardianDestinationSenderTest {
         assertFalse(sender.send(destination("SMS", "https://example.test/hook"), message()))
         assertTrue(transport.calls.isEmpty())
     }
+
+    @Test fun webhookVerificationPostsSmallProbeOnly() = runBlocking {
+        val transport = FakeTransport(GuardianAlertHttpResponse(200, "ok"))
+        val sender = HttpGuardianDestinationSender(transport = transport)
+
+        assertTrue(sender.sendVerification(destination("WEBHOOK", "https://example.test/hook")))
+
+        val (url, body, _) = transport.calls.single()
+        assertEquals("https://example.test/hook", url)
+        assertTrue(body.contains("palmclaw.guardian_alert.test"))
+    }
+
+    @Test fun telegramVerificationRequiresOkResponse() = runBlocking {
+        val transport = FakeTransport(GuardianAlertHttpResponse(200, "{\"ok\":true}"))
+        val sender = HttpGuardianDestinationSender(transport = transport, secretResolver = { "bot-token" })
+
+        assertTrue(sender.sendVerification(destination("TELEGRAM", "12345", "ref-1")))
+        assertEquals("https://api.telegram.org/botbot-token/sendMessage", transport.calls.single().first)
+    }
 }

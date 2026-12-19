@@ -107,6 +107,41 @@ class HttpGuardianDestinationSender(
         return runCatching { json.decodeFromString<TelegramResult>(response.body).ok }.getOrDefault(false)
     }
 
+    override suspend fun sendVerification(destination: GuardianAlertDestinationEntity): Boolean {
+        if (!destination.enabled) return false
+        return try {
+            when (destination.kind.trim().uppercase()) {
+                KIND_WEBHOOK -> {
+                    val url = destination.endpoint.trim()
+                    url.startsWith("https://", ignoreCase = true) &&
+                        transport.postJson(url, json.encodeToString(VerificationPayload()), JSON_HEADERS).code in 200..299
+                }
+                KIND_TELEGRAM -> {
+                    val token = secretResolver(destination.secretRef)?.trim().orEmpty()
+                    val chatId = destination.endpoint.trim()
+                    if (token.isEmpty() || chatId.isEmpty()) return false
+                    val payload = json.encodeToString(TelegramPayload(chat_id = chatId, text = VERIFICATION_TEXT))
+                    val response = transport.postJson(
+                        "https://api.telegram.org/bot$token/sendMessage", payload, JSON_HEADERS
+                    )
+                    response.code in 200..299 &&
+                        runCatching { json.decodeFromString<TelegramResult>(response.body).ok }.getOrDefault(false)
+                }
+                else -> false
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    @Serializable
+    private data class VerificationPayload(
+        val type: String = "palmclaw.guardian_alert.test",
+        val text: String = VERIFICATION_TEXT
+    )
+
     @Serializable
     private data class WebhookPayload(
         val category: String,
@@ -132,6 +167,7 @@ class HttpGuardianDestinationSender(
         const val KIND_WEBHOOK = "WEBHOOK"
         const val KIND_TELEGRAM = "TELEGRAM"
         const val MAX_EVIDENCE_CHARS = 120
+        const val VERIFICATION_TEXT = "PalmClaw 告警通道测试：连接正常。"
         private val JSON_HEADERS = mapOf("Content-Type" to "application/json; charset=utf-8")
     }
 }

@@ -48,6 +48,9 @@ class RoomGuardianAlertStore(private val dao: FamilyDao) : GuardianAlertStore {
 /** Outbound-only destination transport (HTTPS webhook / Telegram bot send). Never inbound polling. */
 interface GuardianDestinationSender {
     suspend fun send(destination: GuardianAlertDestinationEntity, message: GuardianAlertMessage): Boolean
+
+    /** Optional small non-signal probe used to confirm a guardian configured the channel correctly. */
+    suspend fun sendVerification(destination: GuardianAlertDestinationEntity): Boolean = false
 }
 
 /**

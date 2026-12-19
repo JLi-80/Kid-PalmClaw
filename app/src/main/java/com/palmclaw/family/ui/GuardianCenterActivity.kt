@@ -424,14 +424,15 @@ private fun AlertDestinationPanel(
         scope.launch {
             try {
                 val authority = guardianAuthority(grant, members)
-                if (kind == "WEBHOOK") {
+                val created = if (kind == "WEBHOOK") {
                     container.guardianAlertDestinationService.addWebhook(authority, endpoint)
                 } else {
                     container.guardianAlertDestinationService.addTelegram(authority, endpoint, token)
                 }
+                val verified = container.guardianAlertDestinationService.verify(authority, created.id)
                 endpoint = ""
                 token = ""
-                message = "已添加告警通道"
+                message = if (verified) "已添加并验证告警通道" else "已添加告警通道，但验证未通过"
                 reload++
             } catch (t: Throwable) {
                 message = "添加失败：${t.message}"
@@ -440,7 +441,18 @@ private fun AlertDestinationPanel(
     }) { Text("添加告警通道") }
     destinations.forEach { destination ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${destination.kind} · ${destination.endpoint} · ${if (destination.enabled) "启用" else "停用"}")
+            Text("${destination.kind} · ${destination.endpoint} · ${if (destination.enabled) "启用" else "停用"} · ${if (destination.verifiedAtMs != null) "已验证" else "未验证"}")
+            Button(onClick = {
+                scope.launch {
+                    try {
+                        val verified = container.guardianAlertDestinationService.verify(
+                            guardianAuthority(grant, members), destination.id
+                        )
+                        message = if (verified) "验证成功" else "验证失败：请检查地址或凭据"
+                        reload++
+                    } catch (t: Throwable) { message = "验证失败：${t.message}" }
+                }
+            }) { Text("验证") }
             Button(onClick = {
                 scope.launch {
                     try {
