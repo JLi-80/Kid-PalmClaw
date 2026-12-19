@@ -191,6 +191,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read extracts basic docx text`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".docx")
         writeMinimalDocx(file, "Hello", "World")
 
@@ -204,6 +205,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read detects docx by zip signature even without docx extension`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".tmp")
         writeMinimalDocx(file, "Signature DOCX")
 
@@ -216,6 +218,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read extracts unicode docx text without mojibake`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".docx")
         writeMinimalDocx(file, "中文测试", "第二行")
 
@@ -230,6 +233,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read extracts docx text from xml fallback when poi cannot parse`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".docx")
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("word/document.xml"))
@@ -256,6 +260,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read returns clear unsupported error for pdf`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".pdf")
         file.writeBytes("%PDF-1.7".toByteArray(StandardCharsets.US_ASCII))
 
@@ -280,6 +285,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read detects pdf by signature even without pdf extension`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".tmp")
         file.writeBytes("%PDF-1.7\n".toByteArray(StandardCharsets.US_ASCII))
 
@@ -291,6 +297,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read docx uses broad word xml fallback when focused parts are empty`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".docx")
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("word/document.xml"))
@@ -325,6 +332,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read extracts basic xls text`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".xls")
         HSSFWorkbook().use { workbook ->
             val sheet = workbook.createSheet("Sheet1")
@@ -345,6 +353,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read extracts basic xlsx text`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".xlsx")
         writeMinimalXlsx(file, sheetName = "SheetA", values = listOf("Alpha", "42"))
 
@@ -359,6 +368,7 @@ class LocalFileReadSupportTest {
 
     @Test
     fun `read extracts basic odt text`() {
+        org.junit.Assume.assumeFalse("kid edition has no office parser", com.palmclaw.BuildConfig.KID_EDITION)
         val file = createTempFile(suffix = ".odt")
         OdfTextDocument.newTextDocument().use { document ->
             document.addText("Hello ODT")

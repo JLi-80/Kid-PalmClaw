@@ -179,3 +179,11 @@
 - 更新 `BackgroundWorkerCancellationGuardTest` 为 source-level cancellation guard（覆盖三个 worker）。
 - APK 目前 full / kid 均为 145,072,125 字节（WorkManager 移除收益很小，其余 common 依赖尚未迁走）。
 - 按要求保留飞书通道，本轮未动 channels；其余 channel / MCP / ClawHub / cron / heartbeat / always-on 的 src/full 迁移仍待做。
+
+## 2026-12-19 kid 瘦身第三步：重依赖按风味拆分
+
+- `app/build.gradle.kts` 把以下依赖从 `implementation` 改为 `compileOnly` + `add("fullImplementation", ...)`：`io.modelcontextprotocol:kotlin-sdk-client`、`io.ktor:ktor-client-okhttp`、`pdfbox-android`、`odfdom-java`、`poi`/`poi-ooxml`/`poi-scratchpad`/`xmlbeans`、`android-mail`/`android-activation`；`testImplementation` 保留这些依赖以编译两风味的单元测试。
+- `LocalFileReadSupport` 新增 `BuildConfig.KID_EDITION` 守卫：kid 下 Office/PDF 格式直接返回 `kid_unsupported_document_format` Unsupported（不再进入 heavy parser）；10 个 Office 单测在 kid 用 `Assume.assumeFalse(KID_EDITION)` 跳过。
+- `kidDebugRuntimeClasspath` 现在对 io.ktor / modelcontextprotocol / pdfbox / odfdom / poi / xmlbeans / android-mail / androidx.work / icu4j 全部 0 命中；full 仍有。
+- APK: full 145,072,125 → kid 144,611,190（首次出现 kid-only 缩减 -460,935 B）。
+- 仍未做：`RuntimeFeature`/`FlavorComposition` 正式边界、`src/full` 迁移、MCP/ClawHub/cron/heartbeat/always-on/非飞书 channel 代码物理迁移。

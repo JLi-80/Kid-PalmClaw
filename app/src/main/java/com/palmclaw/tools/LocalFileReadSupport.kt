@@ -1,6 +1,7 @@
 package com.palmclaw.tools
 
 import android.content.Context
+import com.palmclaw.BuildConfig
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
@@ -78,6 +79,13 @@ internal object LocalFileReadSupport {
             )
         }
         val detectedFormat = detectReadableFormat(file, extension)
+        if (BuildConfig.KID_EDITION && detectedFormat in FULL_ONLY_DOCUMENT_FORMATS) {
+            return LocalFileReadResult.Unsupported(
+                code = "kid_unsupported_document_format",
+                message = "Office/PDF document extraction is not available in the kid edition.",
+                nextStep = "Use a text or Markdown file, or use the full edition for this file type."
+            )
+        }
         return when {
             detectedFormat in WORDPROCESSOR_XML_EXTENSIONS -> readDocx(file)
             detectedFormat in PRESENTATION_XML_EXTENSIONS -> readPptx(file)
@@ -897,6 +905,7 @@ internal object LocalFileReadSupport {
     private val PRESENTATION_XML_EXTENSIONS = setOf("pptx")
     private val SPREADSHEET_XML_EXTENSIONS = setOf("xlsx")
     private val OPEN_DOCUMENT_TEXT_EXTENSIONS = setOf("odt")
+    private val FULL_ONLY_DOCUMENT_FORMATS = setOf("docx", "pptx", "xlsx", "odt", "pdf", "doc", "xls", "ppt")
     private val KNOWN_BINARY_EXTENSIONS = setOf(
         "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic",
         "mp3", "wav", "m4a", "aac", "ogg", "flac",
