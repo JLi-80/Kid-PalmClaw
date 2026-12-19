@@ -44,8 +44,10 @@ import com.palmclaw.family.model.MemberRole
 import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.family.usage.RoomUsagePolicyStore
 import com.palmclaw.family.usage.UsagePolicy
+import com.palmclaw.family.safety.SafetySignalView
 import com.palmclaw.storage.entities.CompanionProfileVersionEntity
 import com.palmclaw.storage.entities.FamilyMemberEntity
+import com.palmclaw.storage.entities.GuardianAlertDestinationEntity
 import com.palmclaw.ui.theme.PalmClawTheme
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -159,6 +161,7 @@ private fun UnlockedCenter(
     var builderOpen by remember { mutableStateOf(false) }
     var versions by remember(child?.id) { mutableStateOf<List<CompanionProfileVersionEntity>>(emptyList()) }
     var versionRefresh by remember { mutableStateOf(0) }
+    var safetyRefresh by remember { mutableStateOf(0) }
     LaunchedEffect(child?.id, versionRefresh) {
         if (child != null) {
             used = container.usageLedger.getUsedMs(child.id, LocalDate.now())
@@ -210,6 +213,10 @@ private fun UnlockedCenter(
                 }
             }
         }
+    }
+    if (child != null) {
+        SafetyAlertsPanel(container, grant, child, members, safetyRefresh) { safetyRefresh++ }
+        AlertDestinationPanel(container, grant, members)
     }
     Spacer(Modifier.height(12.dp))
     Button(onClick = onLock) { Text("立即锁定家长中心") }
@@ -322,5 +329,138 @@ private fun CompanionBuilderPanel(
             } catch (t: Throwable) { message = "发布失败：${t.message}" }
         }
     }) { Text("确认并发布") }
+    message?.let { Text(it) }
+}
+
+private fun guardianAuthority(grant: GuardianGrant, members: List<FamilyMemberEntity>): TurnAuthority {
+    val role = members.firstOrNull { it.id == grant.memberId }
+        ?.let { runCatching { MemberRole.valueOf(it.role) }.getOrNull() }
+        ?: MemberRole.GUARDIAN
+    return TurnAuthority.localGuardian(grant.memberId, grant, role)
+}
+
+private fun formatAlertTime(ms: Long): String =
+    java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString()
+
+@Composable
+private fun SafetyAlertsPanel(
+    container: AppContainer,
+    grant: GuardianGrant,
+    child: FamilyMemberEntity,
+    members: List<FamilyMemberEntity>,
+    refreshKey: Int,
+    onChanged: () -> Unit = {}
+) {
+    val scope = rememberCoroutineScope()
+    var signals by remember { mutableStateOf<List<SafetySignalView>>(emptyList()) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(child.id, refreshKey, reload) {
+        signals = runCatching {
+            container.guardianSafetyCenter.listSignals(guardianAuthority(grant, members), child.id)
+        }.getOrElse {
+            message = "读取失败：${it.message}"
+            emptyList()
+        }
+    }
+    Text("安全提醒（仅解锁后可见）", style = MaterialTheme.typography.titleMedium)
+    if (signals.isEmpty()) Text("暂无安全提醒")
+    signals.take(20).forEach { view ->
+        val signal = view.signal
+        Text("${signal.severity} · ${signal.category} · ${signal.status} · ${formatAlertTime(signal.createdAtMs)}")
+        Text("证据：${signal.evidenceQuote}")
+        val delivered = view.alerts.count { it.status == "DELIVERED" || it.status == "ACKNOWLEDGED" }
+        Text("告警送达 $delivered / ${view.alerts.size}")
+        if (signal.status == "OPEN") {
+            Button(onClick = {
+                scope.launch {
+                    try {
+                        container.guardianSafetyCenter.acknowledge(guardianAuthority(grant, members), signal.id)
+                        message = "已确认该安全提醒"
+                        reload++
+                        onChanged()
+                    } catch (t: Throwable) {
+                        message = "确认失败：${t.message}"
+                    }
+                }
+            }) { Text("确认已查看") }
+        }
+    }
+    message?.let { Text(it) }
+}
+
+@Composable
+private fun AlertDestinationPanel(
+    container: AppContainer,
+    grant: GuardianGrant,
+    members: List<FamilyMemberEntity>
+) {
+    val scope = rememberCoroutineScope()
+    var destinations by remember { mutableStateOf<List<GuardianAlertDestinationEntity>>(emptyList()) }
+    var kind by remember { mutableStateOf("WEBHOOK") }
+    var endpoint by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(grant.grantId, reload) {
+        destinations = runCatching {
+            container.guardianAlertDestinationService.list(guardianAuthority(grant, members))
+        }.getOrElse { emptyList() }
+    }
+    Text("外部告警通道（可选）", style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { kind = "WEBHOOK" }) { Text(if (kind == "WEBHOOK") "✓ Webhook" else "Webhook") }
+        Button(onClick = { kind = "TELEGRAM" }) { Text(if (kind == "TELEGRAM") "✓ Telegram" else "Telegram") }
+    }
+    OutlinedTextField(
+        endpoint,
+        { endpoint = it.take(300) },
+        label = { Text(if (kind == "WEBHOOK") "HTTPS Webhook 地址" else "Telegram chat id") }
+    )
+    if (kind == "TELEGRAM") {
+        OutlinedTextField(token, { token = it.take(200) }, label = { Text("Telegram Bot Token（仅存安全存储）") })
+    }
+    Button(onClick = {
+        scope.launch {
+            try {
+                val authority = guardianAuthority(grant, members)
+                if (kind == "WEBHOOK") {
+                    container.guardianAlertDestinationService.addWebhook(authority, endpoint)
+                } else {
+                    container.guardianAlertDestinationService.addTelegram(authority, endpoint, token)
+                }
+                endpoint = ""
+                token = ""
+                message = "已添加告警通道"
+                reload++
+            } catch (t: Throwable) {
+                message = "添加失败：${t.message}"
+            }
+        }
+    }) { Text("添加告警通道") }
+    destinations.forEach { destination ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${destination.kind} · ${destination.endpoint} · ${if (destination.enabled) "启用" else "停用"}")
+            Button(onClick = {
+                scope.launch {
+                    try {
+                        container.guardianAlertDestinationService.setEnabled(
+                            guardianAuthority(grant, members), destination.id, !destination.enabled
+                        )
+                        reload++
+                    } catch (t: Throwable) { message = "操作失败：${t.message}" }
+                }
+            }) { Text(if (destination.enabled) "停用" else "启用") }
+            Button(onClick = {
+                scope.launch {
+                    try {
+                        container.guardianAlertDestinationService.remove(guardianAuthority(grant, members), destination.id)
+                        message = "已删除告警通道"
+                        reload++
+                    } catch (t: Throwable) { message = "删除失败：${t.message}" }
+                }
+            }) { Text("删除") }
+        }
+    }
     message?.let { Text(it) }
 }

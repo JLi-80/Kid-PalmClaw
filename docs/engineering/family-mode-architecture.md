@@ -69,3 +69,13 @@
 - 新单测：`GuardianAlertDispatcherTest`（每 guardian 一条、幂等、REVIEW 不派发、退避 5 次、destination）、`SafetySignalRecorderTest`（合并/升级/桶边界、pipeline 仅 high+critical 派发）。
 
 未做/仍需：`GuardianDestinationSender` 的 HTTPS Webhook 与 Telegram 单向发送实现；`guardian_alert_destinations` 配置与验证 UI；家长中心安全事件列表/确认；文字指向某位监护人时的排除逻辑。
+
+## 2026-12-19 外部告警通道与家长中心安全事件
+
+- `HttpGuardianDestinationSender`（`GuardianAlertHttpTransport` / `OkHttpGuardianAlertHttpTransport`）：WEBHOOK 走 HTTPS JSON（category/severity/childName/time/evidenceQuote ≤120/signalId），TELEGRAM 走 Bot API `sendMessage`（token 由 secretRef 解析）；只出站，拒绝非 HTTPS，默认不跟随重定向。
+- `GuardianAlertSecretStore` / `SecureGuardianAlertSecretStore`：Telegram token 存 SecureStringStore（Android Keystore 加密），不写 Room。
+- `GuardianSafetyCenter`：`listSignals`（CENTER_READ）与 `acknowledge`（POLICY_EDIT：safety_signals→ACKNOWLEDGED、guardian_alerts.acknowledgedAtMs、audit）。`GuardianAlertDestinationService`：家长中心增删启停 WEBHOOK/TELEGRAM destination。
+- `GuardianCenterActivity` 解锁后新增安全提醒列表（证据、送达计数、确认）与外部告警通道配置表单。
+- GatewayRuntime 的输入/输出安全检测补上 `recentContext`（最近 8 条消息）。
+- 新单测 `HttpGuardianDestinationSenderTest`、`GuardianSafetyCenterTest`。
+- 未做：destination 发送验证（verifiedAtMs）、多 guardian UI、点名某位 guardian 的排除、Voice。

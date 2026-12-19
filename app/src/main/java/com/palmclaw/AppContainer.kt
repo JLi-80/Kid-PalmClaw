@@ -36,13 +36,18 @@ import com.palmclaw.family.usage.UsageGate
 import com.palmclaw.family.model.FamilyElapsedClock
 import com.palmclaw.family.model.FamilyWallClock
 import com.palmclaw.family.safety.CompositeSafetyDetector
+import com.palmclaw.family.safety.GuardianAlertDestinationService
 import com.palmclaw.family.safety.GuardianAlertDispatcher
+import com.palmclaw.family.safety.GuardianSafetyCenter
+import com.palmclaw.family.safety.RoomGuardianSafetyCenterStore
+import com.palmclaw.family.safety.HttpGuardianDestinationSender
 import com.palmclaw.family.safety.LexiconSafetyDetector
 import com.palmclaw.family.safety.LlmStructuredSafetyClassifier
 import com.palmclaw.family.safety.LocalGuardianNotifier
 import com.palmclaw.family.safety.RoomGuardianAlertStore
 import com.palmclaw.family.safety.RoomSafetySignalStore
 import com.palmclaw.family.safety.SafetyPipeline
+import com.palmclaw.family.safety.SecureGuardianAlertSecretStore
 import com.palmclaw.family.safety.SafetySignalRecorder
 import com.palmclaw.family.policy.DefaultCapabilityPolicy
 import com.palmclaw.family.policy.FamilyScopeGuard
@@ -132,9 +137,14 @@ class AppContainer(private val app: Application) {
         elapsedClock = FamilyElapsedClock { SystemClock.elapsedRealtime() },
         wallClock = FamilyWallClock { System.currentTimeMillis() }
     )
+    val guardianAlertSecretStore: SecureGuardianAlertSecretStore = SecureGuardianAlertSecretStore(app)
+    val guardianDestinationSender: HttpGuardianDestinationSender = HttpGuardianDestinationSender(
+        secretResolver = { ref -> ref?.let { guardianAlertSecretStore.get(it) } }
+    )
     val guardianAlertDispatcher: GuardianAlertDispatcher = GuardianAlertDispatcher(
         store = RoomGuardianAlertStore(database.familyDao()),
         localNotifier = LocalGuardianNotifier(app),
+        destinationSender = guardianDestinationSender,
         wallClock = FamilyWallClock { System.currentTimeMillis() }
     )
     val familySafetyPipeline: SafetyPipeline = SafetyPipeline(
@@ -154,6 +164,18 @@ class AppContainer(private val app: Application) {
     val familyControlService: FamilyControlService = FamilyControlService(familyRepository, guardianAuthManager)
     val familySettingsCommandHandler: SettingsCommandHandler = SettingsCommandHandler(
         guardianAuthManager, familyCapabilityPolicy
+    )
+    val guardianSafetyCenterStore: RoomGuardianSafetyCenterStore =
+        RoomGuardianSafetyCenterStore(database.familyDao())
+    val guardianSafetyCenter: GuardianSafetyCenter = GuardianSafetyCenter(
+        store = guardianSafetyCenterStore,
+        commandHandler = familySettingsCommandHandler,
+        wallClock = FamilyWallClock { System.currentTimeMillis() }
+    )
+    val guardianAlertDestinationService: GuardianAlertDestinationService = GuardianAlertDestinationService(
+        store = guardianSafetyCenterStore,
+        commandHandler = familySettingsCommandHandler,
+        secretStore = guardianAlertSecretStore
     )
     val companionProfileRepository: CompanionProfileRepository = CompanionProfileRepository(
         dao = database.companionDao(),

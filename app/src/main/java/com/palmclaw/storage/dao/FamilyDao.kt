@@ -77,6 +77,8 @@ interface FamilyDao {
 
     @Query("SELECT * FROM safety_signals WHERE sessionId = :sessionId ORDER BY createdAtMs DESC LIMIT :limit")
     suspend fun getSafetySignals(sessionId: String, limit: Int = 50): List<SafetySignalEntity>
+    @Query("SELECT * FROM safety_signals WHERE childId = :childId ORDER BY createdAtMs DESC LIMIT :limit")
+    suspend fun getSafetySignalsForChild(childId: String, limit: Int = 50): List<SafetySignalEntity>
 
     @Query("SELECT * FROM safety_signals WHERE dedupeKey = :dedupeKey ORDER BY createdAtMs DESC LIMIT 1")
     suspend fun findSafetySignalByDedupe(dedupeKey: String): SafetySignalEntity?
@@ -101,6 +103,14 @@ interface FamilyDao {
 
     @Query("UPDATE safety_signals SET status = :status WHERE id = :id")
     suspend fun setSafetySignalStatus(id: String, status: String)
+    @Query("UPDATE guardian_alerts SET acknowledgedAtMs = :atMs WHERE signalId = :signalId")
+    suspend fun acknowledgeAlertsForSignal(signalId: String, atMs: Long)
+
+    @Query("SELECT * FROM guardian_alert_destinations WHERE guardianId = :guardianId ORDER BY id ASC")
+    suspend fun getAlertDestinationsForGuardian(guardianId: String): List<GuardianAlertDestinationEntity>
+
+    @Query("DELETE FROM guardian_alert_destinations WHERE id = :id")
+    suspend fun deleteAlertDestination(id: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putAlertDestination(destination: GuardianAlertDestinationEntity)

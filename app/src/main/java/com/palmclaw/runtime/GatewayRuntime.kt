@@ -272,7 +272,10 @@ class GatewayRuntime(
             val pipeline = AppContainer.from(app).familySafetyPipeline
             val result = pipeline.inspect(
                 SafetyCheckRequest(childId = childId, sessionId = sessionId, messageId = null,
-                    text = text, isAssistantOutput = true)
+                    text = text,
+                    recentContext = messageRepository.getRecentMessages(sessionId, SAFETY_CONTEXT_MESSAGES)
+                        .map { it.content },
+                    isAssistantOutput = true)
             )
             result.emittedSignals().firstOrNull { it.severity == SafetySeverity.CRITICAL }?.let {
                 pipeline.confirmationText(it.category)
@@ -938,7 +941,9 @@ class GatewayRuntime(
                     childId = request.authority.actor.memberId,
                     sessionId = normalizedSessionId,
                     messageId = null,
-                    text = normalizedInput
+                    text = normalizedInput,
+                    recentContext = messageRepository.getRecentMessages(normalizedSessionId, SAFETY_CONTEXT_MESSAGES)
+                        .map { it.content }
                 )
             )
             val criticalSignal = safetyResult?.emittedSignals()
@@ -1523,5 +1528,6 @@ class GatewayRuntime(
         private const val HEARTBEAT_TOOL_NAME = "heartbeat"
         private const val HEARTBEAT_ACTION_SKIP = "skip"
         private const val HEARTBEAT_ACTION_RUN = "run"
+        private const val SAFETY_CONTEXT_MESSAGES = 8
     }
 }
