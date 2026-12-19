@@ -6,7 +6,6 @@ import com.palmclaw.bus.OutboundMessage
 import com.palmclaw.mcp.McpRuntimeSnapshot
 import com.palmclaw.mcp.McpServerPhase
 import com.palmclaw.mcp.McpServerSnapshot
-import com.palmclaw.runtime.alwayson.AlwaysOnShellRegistry
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -416,23 +415,6 @@ class GatewayRuntimeSupervisorTest {
 
         assertEquals(2, runtime.reloadGatewayCount)
         assertEquals(true, GatewayRuntimeSupervisor.status.value.gatewayRunning)
-    }
-
-    @Test
-    fun `service shell stop leaves supervisor runtime running`() {
-        val factory = FakeGatewayRuntimeFactory()
-        GatewayRuntimeSupervisor.installFactoryForTest(factory)
-        val app = TestApplication()
-
-        GatewayRuntimeSupervisor.ensureStarted(app)
-        runBlocking { GatewayRuntimeSupervisor.awaitIdleForTest() }
-        AlwaysOnShellRegistry.markRunning()
-        AlwaysOnShellRegistry.expectStop()
-        AlwaysOnShellRegistry.markStopped()
-
-        assertEquals(1, factory.created.size)
-        assertEquals(0, factory.created.single().shutdownCount)
-        assertEquals(true, GatewayRuntimeSupervisor.status.value.running)
     }
 
     @Test

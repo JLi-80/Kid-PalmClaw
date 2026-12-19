@@ -92,8 +92,8 @@ class AlwaysOnShellRegistryTest {
     @Test
     fun `service routes non stop starts and timeouts through the lifecycle`() {
         val source = sequenceOf(
-            File("src/main/java/com/palmclaw/runtime/AlwaysOnGatewayService.kt"),
-            File("app/src/main/java/com/palmclaw/runtime/AlwaysOnGatewayService.kt")
+            File("src/full/java/com/palmclaw/runtime/AlwaysOnGatewayService.kt"),
+            File("app/src/full/java/com/palmclaw/runtime/AlwaysOnGatewayService.kt")
         ).first(File::exists).readText()
         val startBody = source
             .substringAfter("override fun onStartCommand")
@@ -121,8 +121,8 @@ class AlwaysOnShellRegistryTest {
     @Test
     fun `health worker preserves coroutine cancellation`() {
         val source = sequenceOf(
-            File("src/main/java/com/palmclaw/runtime/AlwaysOnHealthCheckWorker.kt"),
-            File("app/src/main/java/com/palmclaw/runtime/AlwaysOnHealthCheckWorker.kt")
+            File("src/full/java/com/palmclaw/runtime/AlwaysOnHealthCheckWorker.kt"),
+            File("app/src/full/java/com/palmclaw/runtime/AlwaysOnHealthCheckWorker.kt")
         ).first(File::exists).readText()
 
         assertTrue(source.contains("catch (cancelled: CancellationException)"))

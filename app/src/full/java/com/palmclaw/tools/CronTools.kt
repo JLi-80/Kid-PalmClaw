@@ -1,13 +1,14 @@
 package com.palmclaw.tools
 
 import com.palmclaw.config.CronConfig
+import com.palmclaw.cron.CronConfigUpdate
 import com.palmclaw.cron.CronFieldUpdate
 import com.palmclaw.cron.CronJob
 import com.palmclaw.cron.CronJobUpdate
 import com.palmclaw.cron.CronPayload
 import com.palmclaw.cron.CronSchedule
-import com.palmclaw.cron.CronService
 import com.palmclaw.cron.CronServiceStatus
+import com.palmclaw.runtime.automation.CronRuntimeService
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -29,7 +30,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 fun createCronToolSet(
-    cronService: CronService,
+    cronService: CronRuntimeService,
     onSetServiceEnabled: (suspend (Boolean) -> Unit)? = null,
     onUpdateConfig: (suspend (CronConfigUpdate) -> CronConfig)? = null
 ): List<Tool> = listOf(
@@ -38,12 +39,6 @@ fun createCronToolSet(
         onSetServiceEnabled = onSetServiceEnabled,
         onUpdateConfig = onUpdateConfig
     )
-)
-
-data class CronConfigUpdate(
-    val enabled: Boolean? = null,
-    val minEveryMs: Long? = null,
-    val maxJobs: Int? = null
 )
 
 internal interface CronToolBackend {
@@ -67,7 +62,7 @@ internal interface CronToolBackend {
 }
 
 private class CronServiceToolBackend(
-    private val service: CronService
+    private val service: CronRuntimeService
 ) : CronToolBackend {
     override fun isExecutingJob(): Boolean = service.isExecutingJob()
     override fun start() = service.start()

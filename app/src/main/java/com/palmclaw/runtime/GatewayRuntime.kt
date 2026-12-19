@@ -39,23 +39,13 @@ import com.palmclaw.config.AppLimits
 import com.palmclaw.config.AppSession
 import com.palmclaw.config.ChannelsConfig
 import com.palmclaw.config.ConfigStore
-import com.palmclaw.config.CronConfig
 import com.palmclaw.config.HeartbeatConfig
-import com.palmclaw.config.HeartbeatDoc
 import com.palmclaw.config.SessionChannelBinding
-import com.palmclaw.cron.CronExecutionPromptBuilder
-import com.palmclaw.cron.CronJob
-import com.palmclaw.cron.CronLogStore
-import com.palmclaw.cron.CronRepository
-import com.palmclaw.cron.CronService
-import com.palmclaw.heartbeat.HeartbeatService
 import com.palmclaw.memory.MemoryStore
 import com.palmclaw.mcp.McpRuntimeSnapshot
 import com.palmclaw.mcp.McpServerPhase
 import com.palmclaw.mcp.McpServerSnapshot
-import com.palmclaw.providers.ChatMessage
 import com.palmclaw.providers.LlmProviderFactory
-import com.palmclaw.runtime.automation.AutomationRuntimeLifecycle
 import com.palmclaw.runtime.control.RuntimeControlOperations
 import com.palmclaw.runtime.control.ActiveSessionSource
 import com.palmclaw.runtime.control.HeartbeatRuntimePort
@@ -65,11 +55,15 @@ import com.palmclaw.runtime.control.McpRuntimeStatusSnapshot
 import com.palmclaw.runtime.control.McpRuntimeStatusSource
 import com.palmclaw.runtime.control.RuntimeRefreshPort
 import com.palmclaw.runtime.control.RuntimeToolIntegration
+import com.palmclaw.runtime.automation.CronLogAccess
+import com.palmclaw.runtime.automation.CronRuntimeService
+import com.palmclaw.runtime.automation.HeartbeatRuntimeScheduler
 import com.palmclaw.runtime.control.SessionDeliveryPort
+import com.palmclaw.runtime.feature.AutomationRuntimeFeature
+import com.palmclaw.runtime.feature.AutomationTurnRunner
 import com.palmclaw.runtime.feature.McpRuntimeFeature
 import com.palmclaw.runtime.feature.RuntimeFeature
 import com.palmclaw.runtime.feature.RuntimeFeatureContext
-import com.palmclaw.providers.ToolSpec
 import com.palmclaw.skills.SkillsLoader
 import com.palmclaw.agent.AgentLogStore
 import com.palmclaw.storage.AppDatabase
@@ -77,7 +71,6 @@ import com.palmclaw.storage.MessageRepository
 import com.palmclaw.storage.SessionRepository
 import com.palmclaw.storage.entities.SessionEntity
 import com.palmclaw.templates.TemplateStore
-import com.palmclaw.tools.CronConfigUpdate
 import com.palmclaw.tools.MessageTool
 import com.palmclaw.tools.SpawnTool
 import com.palmclaw.tools.Tool
@@ -85,9 +78,7 @@ import com.palmclaw.tools.ToolRegistry
 import com.palmclaw.tools.BuiltInToolCatalog
 import com.palmclaw.tools.SearchProviderRuntimeConfig
 import com.palmclaw.tools.buildCoreTools
-import com.palmclaw.tools.createCronToolSet
 import com.palmclaw.workspace.SessionWorkspaceManager
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -95,15 +86,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import org.json.JSONObject
 import java.util.Locale
 
 data class GatewayRuntimeState(
@@ -120,15 +102,13 @@ data class GatewayRuntimeDependencies internal constructor(
     val messageRepository: MessageRepository,
     val sessionRepository: SessionRepository,
     val memoryStore: MemoryStore,
-    val cronRepository: CronRepository,
-    val cronService: CronService,
-    val cronLogStore: CronLogStore,
+    val cronRuntimeService: CronRuntimeService,
+    val cronLogAccess: CronLogAccess,
     val agentLogStore: AgentLogStore,
     val configStore: ConfigStore,
     val skillsLoader: SkillsLoader,
     val templateStore: TemplateStore,
-    val heartbeatDocFile: File,
-    val heartbeatService: HeartbeatService,
+    val heartbeatScheduler: HeartbeatRuntimeScheduler,
     val workspaceManager: SessionWorkspaceManager,
     val attachmentTransferService: AttachmentTransferService,
     internal val runtimeControlOperations: RuntimeControlOperations,
@@ -139,7 +119,6 @@ data class GatewayRuntimeDependencies internal constructor(
 
 class GatewayRuntime(
     private val app: Application,
-    private val enableAutomation: Boolean = true,
     private val onStateChanged: (GatewayRuntimeState) -> Unit = {},
     dependencies: GatewayRuntimeDependencies
 ) {
@@ -148,27 +127,12 @@ class GatewayRuntime(
     private val messageRepository = dependencies.messageRepository
     private val sessionRepository = dependencies.sessionRepository
     private val memoryStore = dependencies.memoryStore
-    private val cronRepository = dependencies.cronRepository
-    private val cronService = dependencies.cronService
-    private val cronLogStore = dependencies.cronLogStore
     private val agentLogStore = dependencies.agentLogStore
     private val configStore = dependencies.configStore
     private val providerFactory = LlmProviderFactory()
     private val skillsLoader = dependencies.skillsLoader
     private val templateStore = dependencies.templateStore
     private val toolCallParser = ToolCallParser()
-    private val heartbeatDocFile = dependencies.heartbeatDocFile
-    private val heartbeatService = dependencies.heartbeatService
-    private val automationRuntimeLifecycle = if (enableAutomation) {
-        AutomationRuntimeLifecycle(
-            cronService = cronService,
-            heartbeatService = heartbeatService,
-            onCronJob = ::executeCronJob,
-            onCronLog = cronLogStore::append
-        )
-    } else {
-        null
-    }
     private val workspaceManager = dependencies.workspaceManager
     private val attachmentTransferService = dependencies.attachmentTransferService
     private val channelBindingRuntimeProjector = dependencies.channelBindingRuntimeProjector
@@ -176,7 +140,23 @@ class GatewayRuntime(
     private val emailAddressValidator = dependencies.emailAddressValidator
     private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val sessionTurnCoordinator = SessionTurnCoordinator()
-    private val json = Json { ignoreUnknownKeys = true }
+
+    private val automationTurnRunner = object : AutomationTurnRunner {
+        override suspend fun runScheduledTurn(
+            requestedSessionId: String?,
+            prompt: String,
+            deliverRemote: Boolean,
+            fallbackMessage: String
+        ): String? = executeScheduledAutomationTurn(
+            requestedSessionId = requestedSessionId,
+            prompt = prompt,
+            deliverRemote = deliverRemote,
+            fallbackMessage = fallbackMessage
+        )
+
+        override suspend fun runHeartbeatTurn(tasks: String): String? =
+            executeHeartbeatAutomationTurn(tasks)
+    }
 
     private val coreBuiltInTools = buildCoreTools(
         context = app,
@@ -200,15 +180,6 @@ class GatewayRuntime(
             )
         }
     )
-    private val cronBuiltInTools = if (enableAutomation) {
-        createCronToolSet(
-            cronService,
-            onSetServiceEnabled = { enabled -> setCronEnabledFromTool(enabled) },
-            onUpdateConfig = { update -> persistCronSettings(update) }
-        )
-    } else {
-        emptyList()
-    }
     private val toolRegistry = ToolRegistry(
         initialTools = initialEnabledTools().associateBy { it.name },
         timeoutMsProvider = {
@@ -223,11 +194,18 @@ class GatewayRuntime(
             app = app,
             configStore = configStore,
             toolRegistry = toolRegistry,
-            runtimeScope = runtimeScope
+            runtimeScope = runtimeScope,
+            cronRuntimeService = dependencies.cronRuntimeService,
+            cronLogAccess = dependencies.cronLogAccess,
+            heartbeatScheduler = dependencies.heartbeatScheduler,
+            automationTurnRunner = automationTurnRunner,
+            templateStore = templateStore
         )
     )
     private val mcpRuntimeFeature: McpRuntimeFeature? =
         runtimeFeatures.filterIsInstance<McpRuntimeFeature>().firstOrNull()
+    private val automationRuntimeFeature: AutomationRuntimeFeature? =
+        runtimeFeatures.filterIsInstance<AutomationRuntimeFeature>().firstOrNull()
     private val messageTool = coreBuiltInTools.firstOrNull { it.name == "message" } as? MessageTool
     private var spawnTool: SpawnTool? = null
     private var subagentManager: SubagentManager? = null
@@ -320,10 +298,10 @@ class GatewayRuntime(
     private var pendingGatewayStop: Boolean = false
     private val runtimeToolIntegration = RuntimeToolIntegration(
         operations = dependencies.runtimeControlOperations,
-        includeHeartbeat = enableAutomation,
+        includeHeartbeat = automationRuntimeFeature != null,
         refreshPort = object : RuntimeRefreshPort {
             override fun applyHeartbeatConfig(config: HeartbeatConfig) {
-                automationRuntimeLifecycle?.applyHeartbeatConfig(config)
+                automationRuntimeFeature?.applyHeartbeatConfig(config)
             }
 
             override fun applyChannelsConfig(config: ChannelsConfig) {
@@ -332,11 +310,13 @@ class GatewayRuntime(
         },
         heartbeatPort = object : HeartbeatRuntimePort {
             override fun armNextAlarm(config: HeartbeatConfig, timestampMs: Long) {
-                automationRuntimeLifecycle?.armNextHeartbeatAlarm(timestampMs)
+                automationRuntimeFeature?.applyHeartbeatConfig(config)
+                automationRuntimeFeature?.armNextHeartbeatAlarm(timestampMs)
             }
 
             override suspend fun triggerNow(): String =
-                processHeartbeatTick() ?: "Heartbeat completed with no action."
+                automationRuntimeFeature?.processHeartbeatTick()
+                    ?: throw IllegalStateException("Heartbeat automation is not enabled in this runtime")
         },
         activeSessionSource = ActiveSessionSource {
             AgentLoop.currentSessionId()
@@ -406,11 +386,8 @@ class GatewayRuntime(
         storageMigration
         configureMessageTool()
         runtimeToolIntegration.tools.forEach(::syncManagedTool)
+        runtimeFeatures.forEach { feature -> feature.tools.forEach(::syncManagedTool) }
         configureSpawnTool()
-        automationRuntimeLifecycle?.start(
-            cronConfig = configStore.getCronConfig(),
-            heartbeatConfig = configStore.getHeartbeatConfig()
-        )
         mcpRuntimeFeature?.let { feature ->
             runtimeScope.launch {
                 feature.snapshot.collect { snapshot ->
@@ -425,21 +402,19 @@ class GatewayRuntime(
             runCatching { ensureLocalSessionWorkspace() }
                 .onFailure { t -> Log.e(TAG, "Failed to bootstrap local session workspace", t) }
         }
-        reloadAutomationFromStoredConfig()
         runtimeFeatures.forEach(RuntimeFeature::start)
     }
 
     private fun initialEnabledTools(): List<Tool> {
         val config = configStore.getConfig()
-        return (coreBuiltInTools + cronBuiltInTools)
-            .filter { BuiltInToolCatalog.isEnabled(config, it.name) }
+        return coreBuiltInTools.filter { BuiltInToolCatalog.isEnabled(config, it.name) }
     }
 
     private fun syncBuiltInToolsFromStoredConfig() {
         val config = configStore.getConfig()
         syncManagedToolSet(coreBuiltInTools, config)
-        syncManagedToolSet(cronBuiltInTools, config)
         syncManagedToolSet(runtimeToolIntegration.tools, config)
+        runtimeFeatures.forEach { feature -> syncManagedToolSet(feature.tools, config) }
         spawnTool?.let(::syncManagedTool)
     }
 
@@ -488,12 +463,9 @@ class GatewayRuntime(
     }
 
     fun reloadAutomationFromStoredConfig() {
-        if (!enableAutomation) return
+        val feature = automationRuntimeFeature ?: return
         syncBuiltInToolsFromStoredConfig()
-        checkNotNull(automationRuntimeLifecycle).reload(
-            cronConfig = configStore.getCronConfig(),
-            heartbeatConfig = configStore.getHeartbeatConfig()
-        )
+        feature.reload()
     }
 
     fun reloadMcpFromStoredConfig() {
@@ -545,54 +517,27 @@ class GatewayRuntime(
     }
 
     suspend fun triggerHeartbeatNow(): String {
-        if (!enableAutomation) {
-            throw IllegalStateException("Heartbeat automation is not enabled in this runtime")
-        }
-        if (!configStore.getHeartbeatConfig().enabled) {
-            throw IllegalStateException("Heartbeat is disabled")
-        }
-        return processHeartbeatTick() ?: "Heartbeat completed with no action."
+        val feature = automationRuntimeFeature ?: throw IllegalStateException(
+            "Heartbeat automation is not enabled in this runtime"
+        )
+        return feature.triggerHeartbeatNow()
     }
 
     suspend fun processHeartbeatTick(): String? {
-        if (!enableAutomation) {
-            throw IllegalStateException("Heartbeat automation is not enabled in this runtime")
-        }
-        configStore.saveHeartbeatLastTriggeredAtMs(System.currentTimeMillis())
-        val content = readHeartbeatDoc().trim()
-        if (content.isBlank()) return null
-
-        val parsed = parseHeartbeatTasks(content)
-        val tasks = if (parsed.hasActiveSection) {
-            parsed.tasks.trim().ifBlank { return null }
-        } else {
-            val decision = decideHeartbeat(content)
-            if (decision.action != HEARTBEAT_ACTION_RUN) return null
-            decision.tasks.trim().ifBlank { return null }
-        }
-
-        val execution = executeAgentTurn(
-            AgentTurnRequest(
-                sessionId = AppSession.SHARED_SESSION_ID,
-                sessionTitle = AppSession.SHARED_SESSION_TITLE,
-                inputText = tasks,
-                inputRole = "internal_user",
-                deliveryMode = AgentTurnDeliveryMode.LocalOnly
-            )
+        val feature = automationRuntimeFeature ?: throw IllegalStateException(
+            "Heartbeat automation is not enabled in this runtime"
         )
-        execution.throwIfFailed()
-        return execution.latestAssistantContentIfNew()?.trim().orEmpty().ifBlank { null }
+        return feature.processHeartbeatTick()
     }
 
     suspend fun processDueCronJobs(resync: Boolean = false) {
-        if (!enableAutomation) {
-            throw IllegalStateException("Cron automation is not enabled in this runtime")
-        }
-        checkNotNull(automationRuntimeLifecycle).processDueCronJobs(resync)
+        val feature = automationRuntimeFeature ?: throw IllegalStateException(
+            "Cron automation is not enabled in this runtime"
+        )
+        feature.processDueCronJobs(resync)
     }
 
     fun shutdownRuntime() {
-        automationRuntimeLifecycle?.close()
         messageTool?.clearSendCallback()
         runtimeToolIntegration.close()
         subagentManager?.close()
@@ -699,17 +644,20 @@ class GatewayRuntime(
         return mapOf(GatewayOrchestrator.KEY_ADAPTER_KEY to normalized)
     }
 
-    private suspend fun executeCronJob(job: CronJob): String? {
-        val target = resolveCronTargetSession(job.payload.sessionId)
-        val targetSessionId = target.id
-        val targetTitle = target.title
+    private suspend fun executeScheduledAutomationTurn(
+        requestedSessionId: String?,
+        prompt: String,
+        deliverRemote: Boolean,
+        fallbackMessage: String
+    ): String? {
+        val target = resolveAutomationTargetSession(requestedSessionId)
         val execution = executeAgentTurn(
             AgentTurnRequest(
-                sessionId = targetSessionId,
-                sessionTitle = targetTitle,
-                inputText = CronExecutionPromptBuilder.build(job),
+                sessionId = target.id,
+                sessionTitle = target.title,
+                inputText = prompt,
                 inputRole = "internal_user",
-                deliveryMode = if (job.payload.deliver) {
+                deliveryMode = if (deliverRemote) {
                     AgentTurnDeliveryMode.UseSessionBinding
                 } else {
                     AgentTurnDeliveryMode.LocalOnly
@@ -718,24 +666,21 @@ class GatewayRuntime(
         )
         val runFailure = execution.failure
         if (runFailure != null) {
-            Log.w(TAG, "cron onJob agent run failed", runFailure)
+            Log.w(TAG, "scheduled automation turn failed", runFailure)
         }
         var response: String? = execution.latestAssistantContentIfNew()
-
         if (response.isNullOrBlank()) {
             val fallback = buildString {
-                append("Scheduled reminder: ")
-                append(job.payload.message.trim())
+                append(fallbackMessage.trim())
                 runFailure?.message?.takeIf { it.isNotBlank() }?.let {
                     append("\n\nAgent error: ")
                     append(it)
                 }
             }
-            messageRepository.appendAssistantMessage(targetSessionId, fallback)
+            messageRepository.appendAssistantMessage(target.id, fallback)
             response = fallback
         }
-
-        if (job.payload.deliver) {
+        if (deliverRemote) {
             runCatching {
                 mirrorLatestAssistantToBoundChannel(
                     sessionId = execution.sessionId,
@@ -744,13 +689,27 @@ class GatewayRuntime(
                     messageSentInTurn = execution.messageSentInTurn
                 )
             }.onFailure { t ->
-                Log.w(TAG, "cron remote mirror failed", t)
+                Log.w(TAG, "scheduled automation remote mirror failed", t)
             }
         }
         return response
     }
 
-    private suspend fun resolveCronTargetSession(requestedSessionId: String?): SessionTarget {
+    private suspend fun executeHeartbeatAutomationTurn(tasks: String): String? {
+        val execution = executeAgentTurn(
+            AgentTurnRequest(
+                sessionId = AppSession.SHARED_SESSION_ID,
+                sessionTitle = AppSession.SHARED_SESSION_TITLE,
+                inputText = tasks,
+                inputRole = "internal_user",
+                deliveryMode = AgentTurnDeliveryMode.LocalOnly
+            )
+        )
+        execution.throwIfFailed()
+        return execution.latestAssistantContentIfNew()?.trim().orEmpty().ifBlank { null }
+    }
+
+    private suspend fun resolveAutomationTargetSession(requestedSessionId: String?): SessionTarget {
         val requestedId = requestedSessionId?.trim().orEmpty()
         val sessions = sessionRepository.listSessions()
         val existing = sessions.firstOrNull { it.id == requestedId }
@@ -758,7 +717,7 @@ class GatewayRuntime(
             return SessionTarget(id = existing.id, title = existing.title)
         }
         if (requestedId.isNotBlank() && requestedId != AppSession.LOCAL_SESSION_ID) {
-            Log.w(TAG, "Cron target session missing; falling back to local session requested=$requestedId")
+            Log.w(TAG, "Automation target session missing; falling back to local session requested=$requestedId")
         }
         val local = sessions.firstOrNull { it.id == AppSession.LOCAL_SESSION_ID }
         return SessionTarget(
@@ -1230,34 +1189,6 @@ class GatewayRuntime(
         }?.sessionId?.trim()?.ifBlank { null }
     }
 
-    private suspend fun persistCronSettings(update: CronConfigUpdate): CronConfig {
-        val current = configStore.getCronConfig()
-        val minEveryMs = update.minEveryMs ?: current.minEveryMs
-        if (minEveryMs !in AppLimits.MIN_CRON_MIN_EVERY_MS..AppLimits.MAX_CRON_MIN_EVERY_MS) {
-            throw IllegalArgumentException(
-                "Cron min interval ms must be between ${AppLimits.MIN_CRON_MIN_EVERY_MS} and ${AppLimits.MAX_CRON_MIN_EVERY_MS}"
-            )
-        }
-        val maxJobs = update.maxJobs ?: current.maxJobs
-        if (maxJobs !in AppLimits.MIN_CRON_MAX_JOBS..AppLimits.MAX_CRON_MAX_JOBS) {
-            throw IllegalArgumentException(
-                "Cron max jobs must be between ${AppLimits.MIN_CRON_MAX_JOBS} and ${AppLimits.MAX_CRON_MAX_JOBS}"
-            )
-        }
-        val config = CronConfig(
-            enabled = update.enabled ?: current.enabled,
-            minEveryMs = minEveryMs,
-            maxJobs = maxJobs
-        )
-        configStore.saveCronConfig(config)
-        checkNotNull(automationRuntimeLifecycle).applyCronConfig(config)
-        return config
-    }
-
-    private suspend fun setCronEnabledFromTool(enabled: Boolean) {
-        persistCronSettings(CronConfigUpdate(enabled = enabled))
-    }
-
     private fun applyGatewayRuntimeConfig(config: ChannelsConfig) {
         val sessionBindings = configStore.getSessionChannelBindings()
         val shouldEnableGateway = sessionBindings.any(channelBindingRuntimeProjector::canStartAdapter)
@@ -1328,107 +1259,6 @@ class GatewayRuntime(
         generation = generation
     )
 
-    private suspend fun decideHeartbeat(content: String): HeartbeatDecision {
-        val provider = providerFactory.create(configStore.getConfig())
-        val response = provider.chat(
-            messages = listOf(
-                ChatMessage(
-                    role = "system",
-                    content = "You are a heartbeat agent. Call heartbeat tool with action=skip or run."
-                ),
-                ChatMessage(
-                    role = "user",
-                    content = "Review HEARTBEAT.md and decide if there are active tasks.\n\n$content"
-                )
-            ),
-            toolsSpec = listOf(heartbeatToolSpec())
-        )
-        val call = response.assistant.toolCalls.firstOrNull { it.name == HEARTBEAT_TOOL_NAME }
-            ?: return HeartbeatDecision(action = HEARTBEAT_ACTION_SKIP, tasks = "")
-        return runCatching {
-            val args = JSONObject(call.argumentsJson)
-            val action = args.optString("action").lowercase(Locale.US)
-            val tasks = args.optString("tasks")
-            when (action) {
-                HEARTBEAT_ACTION_RUN -> HeartbeatDecision(action = HEARTBEAT_ACTION_RUN, tasks = tasks)
-                else -> HeartbeatDecision(action = HEARTBEAT_ACTION_SKIP, tasks = "")
-            }
-        }.getOrElse {
-            HeartbeatDecision(action = HEARTBEAT_ACTION_SKIP, tasks = "")
-        }
-    }
-
-    private fun heartbeatToolSpec(): ToolSpec {
-        return ToolSpec(
-            name = HEARTBEAT_TOOL_NAME,
-            description = "Report heartbeat decision after reviewing HEARTBEAT.md.",
-            parameters = buildJsonObject {
-                put("type", "object")
-                put("required", buildJsonArray { add(JsonPrimitive("action")) })
-                put("properties", buildJsonObject {
-                    put("action", buildJsonObject {
-                        put("type", "string")
-                        put("enum", buildJsonArray {
-                            add(JsonPrimitive(HEARTBEAT_ACTION_SKIP))
-                            add(JsonPrimitive(HEARTBEAT_ACTION_RUN))
-                        })
-                    })
-                    put("tasks", buildJsonObject { put("type", "string") })
-                })
-            }
-        )
-    }
-
-    private fun parseHeartbeatTasks(content: String): ParsedHeartbeatTasks {
-        val lines = content.replace("\r\n", "\n").lines()
-        val activeIndex = lines.indexOfFirst { it.trim().equals("## Active Tasks", ignoreCase = true) }
-        if (activeIndex < 0) {
-            return ParsedHeartbeatTasks(hasActiveSection = false, tasks = "")
-        }
-        val sectionLines = lines.drop(activeIndex + 1).takeWhile { !it.trim().startsWith("## ") }
-        val cleaned = cleanHeartbeatTaskLines(sectionLines)
-        return ParsedHeartbeatTasks(hasActiveSection = true, tasks = cleaned.joinToString("\n").trim())
-    }
-
-    private fun cleanHeartbeatTaskLines(lines: List<String>): List<String> {
-        val result = mutableListOf<String>()
-        var inComment = false
-        for (raw in lines) {
-            var line = raw
-            if (inComment) {
-                val end = line.indexOf("-->")
-                if (end < 0) continue
-                line = line.substring(end + 3)
-                inComment = false
-            }
-            while (true) {
-                val start = line.indexOf("<!--")
-                if (start < 0) break
-                val end = line.indexOf("-->", start + 4)
-                line = if (end >= 0) {
-                    line.removeRange(start, end + 3)
-                } else {
-                    inComment = true
-                    line.substring(0, start)
-                }
-            }
-            val text = line.trim()
-            if (text.isBlank()) continue
-            if (text.startsWith("#")) continue
-            if (text == "---" || text == "***" || text == "___") continue
-            result += text
-        }
-        return result
-    }
-    private fun readHeartbeatDoc(): String {
-        heartbeatDocFile.parentFile?.mkdirs()
-        if (!heartbeatDocFile.exists()) {
-            heartbeatDocFile.writeText(templateStore.loadTemplate(HeartbeatDoc.FILE_NAME).orEmpty(), Charsets.UTF_8)
-        }
-        return runCatching { heartbeatDocFile.readText(Charsets.UTF_8) }
-            .getOrDefault(templateStore.loadTemplate(HeartbeatDoc.FILE_NAME).orEmpty())
-    }
-
     private fun normalizeDiscordChannelId(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return ""
@@ -1496,13 +1326,8 @@ class GatewayRuntime(
             failure?.let { throw it }
         }
     }
-    private data class HeartbeatDecision(val action: String, val tasks: String)
-    private data class ParsedHeartbeatTasks(val hasActiveSection: Boolean, val tasks: String)
     companion object {
         private const val TAG = "GatewayRuntime"
-        private const val HEARTBEAT_TOOL_NAME = "heartbeat"
-        private const val HEARTBEAT_ACTION_SKIP = "skip"
-        private const val HEARTBEAT_ACTION_RUN = "run"
         private const val SAFETY_CONTEXT_MESSAGES = 8
     }
 }

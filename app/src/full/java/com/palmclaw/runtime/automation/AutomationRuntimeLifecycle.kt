@@ -3,8 +3,6 @@ package com.palmclaw.runtime.automation
 import com.palmclaw.config.CronConfig
 import com.palmclaw.config.HeartbeatConfig
 import com.palmclaw.cron.CronJob
-import com.palmclaw.cron.CronService
-import com.palmclaw.heartbeat.HeartbeatService
 
 internal class AutomationRuntimeLifecycle(
     private val cronScheduler: CronRuntimeScheduler,
@@ -12,18 +10,6 @@ internal class AutomationRuntimeLifecycle(
     onCronJob: suspend (CronJob) -> String?,
     onCronLog: (String) -> Unit
 ) {
-    constructor(
-        cronService: CronService,
-        heartbeatService: HeartbeatService,
-        onCronJob: suspend (CronJob) -> String?,
-        onCronLog: (String) -> Unit
-    ) : this(
-        cronScheduler = CronServiceRuntimeScheduler(cronService),
-        heartbeatScheduler = HeartbeatServiceRuntimeScheduler(heartbeatService),
-        onCronJob = onCronJob,
-        onCronLog = onCronLog
-    )
-
     private val ownedCronJobCallback: suspend (CronJob) -> String? = { job -> onCronJob(job) }
     private val ownedCronLogCallback: (String) -> Unit = { line -> onCronLog(line) }
     private var started = false

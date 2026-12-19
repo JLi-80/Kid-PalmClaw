@@ -8,17 +8,18 @@ import android.os.Build
 import android.util.Log
 import com.palmclaw.config.AppLimits
 import com.palmclaw.config.ConfigStore
+import com.palmclaw.runtime.automation.HeartbeatRuntimeScheduler
 
 class HeartbeatService(
     context: Context
-) {
+) : HeartbeatRuntimeScheduler {
     private val appContext = context.applicationContext
     private val configStore = ConfigStore(appContext)
     private val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     private var enabled: Boolean = false
     private var intervalMs: Long = AppLimits.DEFAULT_HEARTBEAT_INTERVAL_SECONDS * 1_000L
 
-    fun updateConfig(enabled: Boolean, intervalSeconds: Long) {
+    override fun updateConfig(enabled: Boolean, intervalSeconds: Long) {
         this.enabled = enabled
         val safeSeconds = intervalSeconds.coerceIn(
             AppLimits.MIN_HEARTBEAT_INTERVAL_SECONDS,
@@ -27,7 +28,7 @@ class HeartbeatService(
         this.intervalMs = safeSeconds * 1_000L
     }
 
-    fun start() {
+    override fun start() {
         if (!enabled) {
             cancelNextAlarm()
             Log.d(TAG, "Heartbeat disabled")
@@ -37,7 +38,7 @@ class HeartbeatService(
         Log.d(TAG, "Heartbeat scheduled intervalMs=$intervalMs")
     }
 
-    fun stop() {
+    override fun stop() {
         cancelNextAlarm()
         Log.d(TAG, "Heartbeat stopped")
     }
@@ -52,7 +53,7 @@ class HeartbeatService(
         Log.d(TAG, "Heartbeat trigger-now enqueued")
     }
 
-    internal fun armNextAlarm(triggerAtMs: Long) {
+    override fun armNextAlarm(triggerAtMs: Long) {
         val safeTriggerAtMs = triggerAtMs.coerceAtLeast(System.currentTimeMillis() + 1_000L)
         val pi = alarmPendingIntent()
         alarmManager.cancel(pi)

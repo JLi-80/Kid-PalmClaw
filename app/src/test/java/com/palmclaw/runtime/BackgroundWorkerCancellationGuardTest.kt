@@ -7,9 +7,9 @@ import org.junit.Test
 class BackgroundWorkerCancellationGuardTest {
     @Test
     fun `background workers preserve coroutine cancellation`() {
-        assertWorkerRethrowsCancellation("app/src/main/java/com/palmclaw/cron/CronDispatchWorker.kt")
-        assertWorkerRethrowsCancellation("app/src/main/java/com/palmclaw/heartbeat/HeartbeatDispatchWorker.kt")
-        assertWorkerRethrowsCancellation("app/src/main/java/com/palmclaw/runtime/AlwaysOnHealthCheckWorker.kt")
+        assertWorkerRethrowsCancellation("app/src/full/java/com/palmclaw/cron/CronDispatchWorker.kt")
+        assertWorkerRethrowsCancellation("app/src/full/java/com/palmclaw/heartbeat/HeartbeatDispatchWorker.kt")
+        assertWorkerRethrowsCancellation("app/src/full/java/com/palmclaw/runtime/AlwaysOnHealthCheckWorker.kt")
     }
 
     private fun assertWorkerRethrowsCancellation(sourcePath: String) {

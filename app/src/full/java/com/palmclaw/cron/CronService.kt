@@ -18,6 +18,7 @@ import com.palmclaw.config.AppSession
 import com.palmclaw.config.ConfigStore
 import com.palmclaw.storage.AppDatabase
 import com.palmclaw.storage.MessageRepository
+import com.palmclaw.runtime.automation.CronRuntimeService
 import com.palmclaw.storage.SessionRepository
 import com.palmclaw.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -36,14 +37,14 @@ import kotlin.math.absoluteValue
 class CronService(
     context: Context,
     private val repository: CronRepository
-) {
-    var onJob: (suspend (CronJob) -> String?)?
+) : CronRuntimeService {
+    override var onJob: (suspend (CronJob) -> String?)?
         get() = sharedOnJob
         set(value) {
             sharedOnJob = value
         }
 
-    var onLog: ((String) -> Unit)? = null
+    override var onLog: ((String) -> Unit)? = null
 
     private val appContext = context.applicationContext
     private val configStore = ConfigStore(appContext)
@@ -86,7 +87,7 @@ class CronService(
         logEnabled = cfg.enabled
     }
 
-    fun updatePolicy(minEveryMs: Long, maxJobs: Int, logEnabled: Boolean) {
+    override fun updatePolicy(minEveryMs: Long, maxJobs: Int, logEnabled: Boolean) {
         minEveryMsPolicy = minEveryMs.coerceIn(MIN_POLICY_EVERY_MS, MAX_POLICY_EVERY_MS)
         maxJobsPolicy = maxJobs.coerceIn(MIN_POLICY_MAX_JOBS, MAX_POLICY_MAX_JOBS)
         this.logEnabled = logEnabled
@@ -102,7 +103,7 @@ class CronService(
         emitLog("Cron policy updated: minEveryMs=$minEveryMsPolicy, maxJobs=$maxJobsPolicy, logEnabled=$logEnabled")
     }
 
-    fun start() {
+    override fun start() {
         scope.launch {
             mutex.withLock {
                 if (!isServiceEnabled()) {
@@ -117,7 +118,7 @@ class CronService(
         }
     }
 
-    fun stop() {
+    override fun stop() {
         scope.launch {
             mutex.withLock {
                 cancelAlarmLocked()
@@ -126,23 +127,23 @@ class CronService(
         }
     }
 
-    fun close() {
+    override fun close() {
         scope.cancel()
     }
 
-    suspend fun listJobs(includeDisabled: Boolean = false): List<CronJob> {
+    override suspend fun listJobs(includeDisabled: Boolean): List<CronJob> {
         val jobs = repository.listJobs()
         val filtered = if (includeDisabled) jobs else jobs.filter { it.enabled }
         return filtered.sortedBy { it.state.nextRunAtMs ?: Long.MAX_VALUE }
     }
 
-    suspend fun getJob(jobId: String): CronJob? = repository.getJob(jobId.trim())
+    override suspend fun getJob(jobId: String): CronJob? = repository.getJob(jobId.trim())
 
-    suspend fun addJob(
+    override suspend fun addJob(
         name: String,
         schedule: CronSchedule,
         payload: CronPayload,
-        deleteAfterRun: Boolean = false
+        deleteAfterRun: Boolean
     ): CronJob {
         if (repository.countJobs() >= maxJobsPolicy) {
             throw IllegalStateException("Cron job limit reached ($maxJobsPolicy)")
@@ -173,7 +174,7 @@ class CronService(
         return job
     }
 
-    suspend fun updateJob(jobId: String, update: CronJobUpdate): CronJob? {
+    override suspend fun updateJob(jobId: String, update: CronJobUpdate): CronJob? {
         val normalizedJobId = jobId.trim()
         if (normalizedJobId.isBlank()) return null
         val updated = mutex.withLock {
@@ -200,7 +201,7 @@ class CronService(
         return updated
     }
 
-    suspend fun removeJob(jobId: String): Boolean {
+    override suspend fun removeJob(jobId: String): Boolean {
         val existing = repository.getJob(jobId) ?: return false
         repository.remove(existing.id)
         mutex.withLock {
@@ -214,7 +215,7 @@ class CronService(
         return true
     }
 
-    suspend fun enableJob(jobId: String, enabled: Boolean = true): CronJob? {
+    override suspend fun enableJob(jobId: String, enabled: Boolean): CronJob? {
         return updateJob(
             jobId = jobId,
             update = CronJobUpdate(
@@ -223,7 +224,7 @@ class CronService(
         )
     }
 
-    suspend fun runJob(jobId: String, force: Boolean = false): Boolean {
+    override suspend fun runJob(jobId: String, force: Boolean): Boolean {
         val job = repository.getJob(jobId) ?: return false
         if (!force && !job.enabled) return false
         executeJob(job, checkDue = false)
@@ -238,7 +239,7 @@ class CronService(
         return true
     }
 
-    suspend fun status(): CronServiceStatus {
+    override suspend fun status(): CronServiceStatus {
         val jobs = repository.listJobs()
         val enabled = isServiceEnabled()
         val nextWake = jobs.asSequence()
@@ -254,9 +255,11 @@ class CronService(
         )
     }
 
-    fun isExecutingJob(): Boolean = activeExecutions.get() > 0
+    override fun isExecutingJob(): Boolean = activeExecutions.get() > 0
 
-    suspend fun processDueJobs(triggerAtMs: Long = nowMs()) {
+    override suspend fun processDueJobs() = processDueJobs(nowMs())
+
+    suspend fun processDueJobs(triggerAtMs: Long) {
         if (!isServiceEnabled()) {
             mutex.withLock { cancelAlarmLocked() }
             emitLog("Cron alarm ignored: service disabled")
@@ -283,7 +286,9 @@ class CronService(
         }
     }
 
-    suspend fun onSystemResync(triggerAtMs: Long = nowMs()) {
+    override suspend fun onSystemResync() = onSystemResync(nowMs())
+
+    suspend fun onSystemResync(triggerAtMs: Long) {
         if (!isServiceEnabled()) {
             mutex.withLock { cancelAlarmLocked() }
             emitLog("Cron resync ignored: service disabled")

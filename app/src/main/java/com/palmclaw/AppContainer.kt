@@ -57,9 +57,6 @@ import com.palmclaw.family.voice.UnconfiguredVoiceEmbeddingExtractor
 import com.palmclaw.family.voice.VoiceIdentityService
 import com.palmclaw.family.voice.VoiceModelAssetLoader
 import com.palmclaw.family.voice.VoiceTranscriptionSettingsStore
-import com.palmclaw.cron.CronLogStore
-import com.palmclaw.cron.CronRepository
-import com.palmclaw.cron.CronService
 import com.palmclaw.memory.MemoryStore
 import com.palmclaw.providers.ProviderResolutionStore
 import com.palmclaw.runtime.ConfigStoreRuntimeModeConfigGateway
@@ -67,17 +64,14 @@ import com.palmclaw.runtime.GatewayRuntimeDependencies
 import com.palmclaw.runtime.GatewayRuntimeSupervisor
 import com.palmclaw.runtime.RuntimeApplicationService
 import com.palmclaw.runtime.RuntimeForegroundLifecycleCoordinator
-import com.palmclaw.runtime.alwayson.AlwaysOnCoordinator
-import com.palmclaw.runtime.alwayson.AlwaysOnRuntimeAccess
+import com.palmclaw.runtime.automation.CronLogAccess
+import com.palmclaw.runtime.automation.CronRuntimeService
+import com.palmclaw.runtime.automation.HeartbeatRuntimeScheduler
+import com.palmclaw.runtime.alwayson.AlwaysOnControl
 import com.palmclaw.runtime.alwayson.AlwaysOnTrigger
-import com.palmclaw.runtime.alwayson.AndroidAlwaysOnPlatform
-import com.palmclaw.runtime.alwayson.ConfigStoreAlwaysOnConfigStore
-import com.palmclaw.runtime.alwayson.GatewayAvailabilityAdapter
-import com.palmclaw.runtime.alwayson.SupervisorAlwaysOnGatewayRuntimePort
 import com.palmclaw.runtime.control.AppRuntimeControlPersistence
 import com.palmclaw.runtime.control.HeartbeatRuntimePort
 import com.palmclaw.runtime.control.RuntimeControlService
-import com.palmclaw.heartbeat.HeartbeatService
 import com.palmclaw.skills.SkillsLoader
 import com.palmclaw.storage.AppDatabase
 import com.palmclaw.storage.MessageRepository
@@ -221,9 +215,8 @@ class AppContainer(private val app: Application) {
     val familyScopeGuard: FamilyScopeGuard = FamilyScopeGuard { sessionId ->
         sessionRepository.getSession(sessionId)?.ownerMemberId
     }
-    val cronRepository: CronRepository = CronRepository(database.cronJobDao())
-    val cronService: CronService = CronService(app, cronRepository)
-    val cronLogStore: CronLogStore = CronLogStore(app)
+    val cronService: CronRuntimeService = FlavorComposition.createCronRuntimeService(app)
+    val cronLogStore: CronLogAccess = FlavorComposition.createCronLogAccess(app)
     val agentLogStore: AgentLogStore = AgentLogStore(app)
     val configStore: ConfigStore = ConfigStore(app)
     internal val providerResolutionStore: ProviderResolutionStore = ProviderResolutionStore(app)
@@ -239,27 +232,18 @@ class AppContainer(private val app: Application) {
         context = app,
         workspaceManager = workspaceManager
     )
-    val heartbeatService: HeartbeatService = HeartbeatService(app)
+    val heartbeatScheduler: HeartbeatRuntimeScheduler = FlavorComposition.createHeartbeatScheduler(app)
     val heartbeatDocFile: File = AppStoragePaths.heartbeatDocFile(app)
     internal val emailAddressValidator: EmailAddressValidator = AndroidEmailAddressValidator
     internal val channelBindingRuntimeProjector = ChannelBindingRuntimeProjector(emailAddressValidator)
     internal val channelRuntimeSnapshotSource: ChannelRuntimeSnapshotSource =
         ProcessChannelRuntimeSnapshotSource
-    private val alwaysOnPlatform = AndroidAlwaysOnPlatform(app)
-    private val alwaysOnGatewayAvailability = GatewayAvailabilityAdapter(
-        bindingsProvider = configStore::getSessionChannelBindings,
+    internal val alwaysOnCoordinator: AlwaysOnControl = FlavorComposition.createAlwaysOnControl(
+        app = app,
+        configStore = configStore,
         bindingProjector = channelBindingRuntimeProjector,
-        snapshotSource = channelRuntimeSnapshotSource,
-        runtime = SupervisorAlwaysOnGatewayRuntimePort { app }
+        snapshotSource = channelRuntimeSnapshotSource
     )
-    internal val alwaysOnCoordinator = AlwaysOnCoordinator(
-        platform = alwaysOnPlatform,
-        gateway = alwaysOnGatewayAvailability,
-        configStore = ConfigStoreAlwaysOnConfigStore(configStore)
-    )
-    init {
-        AlwaysOnRuntimeAccess.install(alwaysOnCoordinator)
-    }
     private val applicationScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Suppress("unused")
@@ -374,11 +358,11 @@ class AppContainer(private val app: Application) {
             config: com.palmclaw.config.HeartbeatConfig,
             timestampMs: Long
         ) {
-            heartbeatService.updateConfig(
+            heartbeatScheduler.updateConfig(
                 enabled = config.enabled,
                 intervalSeconds = config.intervalSeconds
             )
-            heartbeatService.armNextAlarm(timestampMs)
+            heartbeatScheduler.armNextAlarm(timestampMs)
         }
 
         override suspend fun triggerNow(): String = runtimeApplicationGateway.triggerHeartbeatNow()
@@ -415,15 +399,13 @@ class AppContainer(private val app: Application) {
         messageRepository = messageRepository,
         sessionRepository = sessionRepository,
         memoryStore = memoryStore,
-        cronRepository = cronRepository,
-        cronService = cronService,
-        cronLogStore = cronLogStore,
+        cronRuntimeService = cronService,
+        cronLogAccess = cronLogStore,
         agentLogStore = agentLogStore,
         configStore = configStore,
         skillsLoader = skillsLoader,
         templateStore = templateStore,
-        heartbeatDocFile = heartbeatDocFile,
-        heartbeatService = heartbeatService,
+        heartbeatScheduler = heartbeatScheduler,
         workspaceManager = workspaceManager,
         attachmentTransferService = attachmentTransferService,
         runtimeControlOperations = runtimeControlService,

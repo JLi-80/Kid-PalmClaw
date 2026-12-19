@@ -7,80 +7,78 @@ import org.junit.Test
 
 class GatewayRuntimeAutomationOwnershipTest {
     @Test
-    fun `gateway runtime delegates automation scheduler lifecycle`() {
+    fun `gateway runtime delegates automation through the optional feature seam`() {
         val source = gatewayRuntimeSource()
 
         listOf(
             "cronService.onJob =",
-            "cronService.onLog =",
-            "cronService.updatePolicy(",
             "cronService.start()",
-            "cronService.stop()",
-            "cronService.processDueJobs()",
-            "cronService.onSystemResync()",
-            "cronService.close()",
             "heartbeatService.updateConfig(",
-            "heartbeatService.start()",
-            "heartbeatService.stop()",
-            "heartbeatService.armNextAlarm(",
-            "heartbeatService.close()",
-            "private fun wireCronCallback",
-            "private fun wireCronLogging",
-            "private fun applyCronRuntimeConfig",
-            "private fun applyHeartbeatRuntimeConfig"
+            "AutomationRuntimeLifecycle(",
+            "private suspend fun executeCronJob(job: CronJob)",
+            "private fun decideHeartbeat("
         ).forEach { forbidden ->
             assertFalse("GatewayRuntime should not contain $forbidden", source.contains(forbidden))
         }
 
         listOf(
-            "AutomationRuntimeLifecycle(",
-            "automationRuntimeLifecycle?.start(",
-            "checkNotNull(automationRuntimeLifecycle).reload(",
-            "checkNotNull(automationRuntimeLifecycle).applyCronConfig(",
-            "automationRuntimeLifecycle?.applyHeartbeatConfig(",
-            "automationRuntimeLifecycle?.armNextHeartbeatAlarm(",
-            "checkNotNull(automationRuntimeLifecycle).processDueCronJobs(",
-            "automationRuntimeLifecycle?.close()"
+            "automationRuntimeFeature",
+            "AutomationRuntimeFeature",
+            "AutomationTurnRunner",
+            "runtimeFeatures.forEach(RuntimeFeature::start)"
         ).forEach { required ->
             assertTrue("GatewayRuntime should contain $required", source.contains(required))
         }
     }
 
     @Test
-    fun `gateway runtime retains automation agent turn behavior`() {
-        val source = gatewayRuntimeSource()
-
+    fun `automation feature retains agent turn behavior behind the runner port`() {
+        val gateway = gatewayRuntimeSource()
         listOf(
-            "private suspend fun executeCronJob(job: CronJob)",
-            "CronExecutionPromptBuilder.build(job)",
-            "private suspend fun resolveCronTargetSession",
-            "private suspend fun decideHeartbeat",
-            "private fun parseHeartbeatTasks",
-            "private fun readHeartbeatDoc",
-            "processHeartbeatTick()"
+            "executeScheduledAutomationTurn",
+            "executeHeartbeatAutomationTurn",
+            "resolveAutomationTargetSession"
         ).forEach { required ->
-            assertTrue("GatewayRuntime should retain $required", source.contains(required))
+            assertTrue("GatewayRuntime should retain $required", gateway.contains(required))
         }
 
+        val featureSource = sourceFile(
+            "src/full/java/com/palmclaw/runtime/feature/DefaultAutomationRuntimeFeature.kt",
+            "app/src/full/java/com/palmclaw/runtime/feature/DefaultAutomationRuntimeFeature.kt"
+        ).readText()
+        listOf(
+            "CronExecutionPromptBuilder.build(job)",
+            "provider.chat(",
+            "decideHeartbeat",
+            "parseHeartbeatTasks",
+            "heartbeatToolSpec",
+            "context.automationTurnRunner"
+        ).forEach { required ->
+            assertTrue("Automation feature should retain $required", featureSource.contains(required))
+        }
+        assertFalse(featureSource.contains("executeAgentTurn("))
+
         val lifecycleSource = sourceFile(
-            "src/main/java/com/palmclaw/runtime/automation/AutomationRuntimeLifecycle.kt",
-            "app/src/main/java/com/palmclaw/runtime/automation/AutomationRuntimeLifecycle.kt"
+            "src/full/java/com/palmclaw/runtime/automation/AutomationRuntimeLifecycle.kt",
+            "app/src/full/java/com/palmclaw/runtime/automation/AutomationRuntimeLifecycle.kt"
         ).readText()
         assertFalse(lifecycleSource.contains("executeAgentTurn("))
         assertFalse(lifecycleSource.contains("CronExecutionPromptBuilder"))
         assertFalse(lifecycleSource.contains("HEARTBEAT.md"))
-        assertFalse(lifecycleSource.contains("SessionRepository"))
     }
 
     @Test
-    fun `app container retains process owned automation schedulers`() {
+    fun `app container delegates automation schedulers to flavor composition`() {
         val source = sourceFile(
             "src/main/java/com/palmclaw/AppContainer.kt",
             "app/src/main/java/com/palmclaw/AppContainer.kt"
         ).readText()
 
-        assertTrue(source.contains("val cronService: CronService = CronService(app, cronRepository)"))
-        assertTrue(source.contains("val heartbeatService: HeartbeatService = HeartbeatService(app)"))
+        assertTrue(source.contains("FlavorComposition.createCronRuntimeService(app)"))
+        assertTrue(source.contains("FlavorComposition.createCronLogAccess(app)"))
+        assertTrue(source.contains("FlavorComposition.createHeartbeatScheduler(app)"))
+        assertFalse(source.contains("CronService(app, cronRepository)"))
+        assertFalse(source.contains("HeartbeatService(app)"))
     }
 
     private fun gatewayRuntimeSource(): String = sourceFile(

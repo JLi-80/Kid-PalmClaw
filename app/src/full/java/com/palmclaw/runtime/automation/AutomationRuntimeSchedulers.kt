@@ -1,29 +1,9 @@
 package com.palmclaw.runtime.automation
 
 import com.palmclaw.cron.CronJob
-import com.palmclaw.cron.CronService
-import com.palmclaw.heartbeat.HeartbeatService
-
-internal interface CronRuntimeScheduler {
-    var onJob: (suspend (CronJob) -> String?)?
-    var onLog: ((String) -> Unit)?
-
-    fun updatePolicy(minEveryMs: Long, maxJobs: Int, logEnabled: Boolean)
-    fun start()
-    fun stop()
-    suspend fun processDueJobs()
-    suspend fun onSystemResync()
-}
-
-internal interface HeartbeatRuntimeScheduler {
-    fun updateConfig(enabled: Boolean, intervalSeconds: Long)
-    fun start()
-    fun stop()
-    fun armNextAlarm(timestampMs: Long)
-}
 
 internal class CronServiceRuntimeScheduler(
-    private val service: CronService
+    private val service: CronRuntimeScheduler
 ) : CronRuntimeScheduler {
     override var onJob: (suspend (CronJob) -> String?)?
         get() = service.onJob
@@ -48,7 +28,7 @@ internal class CronServiceRuntimeScheduler(
 }
 
 internal class HeartbeatServiceRuntimeScheduler(
-    private val service: HeartbeatService
+    private val service: HeartbeatRuntimeScheduler
 ) : HeartbeatRuntimeScheduler {
     override fun updateConfig(enabled: Boolean, intervalSeconds: Long) {
         service.updateConfig(enabled, intervalSeconds)

@@ -6,8 +6,6 @@ import android.content.Context
 import android.os.Environment
 import com.palmclaw.config.AppConfig
 import com.palmclaw.config.AppLimits
-import com.palmclaw.config.CronConfig
-import com.palmclaw.cron.CronService
 import com.palmclaw.memory.MemoryStore
 import com.palmclaw.workspace.SessionWorkspaceManager
 import com.palmclaw.workspace.WorkspacePathResolver
@@ -16,7 +14,6 @@ import java.util.concurrent.TimeUnit
 
 fun createToolRegistry(
     context: Context,
-    cronService: CronService?,
     memoryStore: MemoryStore = MemoryStore(context),
     configProvider: () -> AppConfig = {
         AppConfig(
@@ -27,8 +24,6 @@ fun createToolRegistry(
     },
     currentSessionIdProvider: () -> String = { "local" },
     sessionWorkspaceManager: SessionWorkspaceManager = SessionWorkspaceManager(context),
-    onSetCronEnabled: (suspend (Boolean) -> Unit)? = null,
-    onUpdateCronConfig: (suspend (CronConfigUpdate) -> CronConfig)? = null,
     defaultTimeoutMsProvider: () -> Long = { 60_000L }
 ): ToolRegistry {
     val tools = buildCoreTools(
@@ -44,9 +39,6 @@ fun createToolRegistry(
             )
         }
     )
-    if (cronService != null) {
-        tools += createCronToolSet(cronService, onSetCronEnabled, onUpdateCronConfig)
-    }
     val config = configProvider()
     return ToolRegistry(
         initialTools = tools

@@ -38,7 +38,6 @@ import com.palmclaw.config.SearchProviderConfigs
 import com.palmclaw.config.SearchProviderId
 import com.palmclaw.config.SessionChannelBindingRules
 import com.palmclaw.config.SessionChannelBinding
-import com.palmclaw.cron.CronLogStore
 import com.palmclaw.cron.CronJob
 import com.palmclaw.providers.AdaptiveLlmProvider
 import com.palmclaw.providers.ChatMessage
@@ -1807,7 +1806,7 @@ class ChatViewModel(
             runCatching {
                 val state = _uiState.automationSettingsState.value
                 persistCronSettings(
-                    com.palmclaw.tools.CronConfigUpdate(
+                    com.palmclaw.cron.CronConfigUpdate(
                         enabled = state.cronEnabled,
                         minEveryMs = state.cronMinEveryMs.trim().toLongOrNull()
                             ?: throw IllegalArgumentException("Cron min interval ms must be a number"),
@@ -2571,7 +2570,7 @@ class ChatViewModel(
     }
 
     private suspend fun persistCronSettings(
-        update: com.palmclaw.tools.CronConfigUpdate
+        update: com.palmclaw.cron.CronConfigUpdate
     ): CronConfig {
         val current = configStore.getCronConfig()
         val minEveryMs = update.minEveryMs ?: current.minEveryMs

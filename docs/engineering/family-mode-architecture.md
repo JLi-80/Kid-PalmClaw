@@ -1,8 +1,8 @@
 # PalmClaw 家庭模式（kid edition）实现说明
 
-状态：第一阶段基础实现。日期：2026-12-19。
+当前状态（2026-12-19）：家庭模式主链路与 kid 物理瘦身主阶段已完成；完整回归与已验证边界见文末“kid 瘦身第六步”，较早章节中的“未完成”项按时间顺序保留，最新状态以文末为准。
 
-## 已落地
+## 第一阶段已落地（历史记录）
 
 - `com.palmclaw.family.model`：`ActorContext`、`TurnAuthority`、`GuardianGrant`、`Capability` 与 `AuthorizationDecision`。权限只来自宿主对象，不从提示词或模型输出读取。
 - `family.policy.DefaultCapabilityPolicy`：孩子固定白名单 + 家长须持短时、同成员、未过期、具 scope 的 grant；`UNCLASSIFIED` 永远拒绝。`ToolCapabilityResolver` 对工具动作分类（含 `device/open_url` 与其它 device 动作的区分）。
@@ -15,7 +15,7 @@
 - `GuardianCenterActivity` 基础页面：首次家庭设置、家长 PIN 解锁、解锁后显示成员/当日用量并可设 30 分钟额度；`MainActivity` 的抽屉有入口；`onStop` 清 grant。
 - 构建变体 `edition=full|kid`，`BuildConfig.KID_EDITION` 时关闭 MCP/automation runtime 并过滤部分跨会话工具。
 
-## 未完成 / 不可声称
+## 第一阶段未完成项（历史记录，后续章节已覆盖其中多项）
 
 - `kid` 的 MCP、ClawHub、Cron/Heartbeat、Always-on、完整 channel、Office/PDF 解析仍未物理移到 `src/full`，依赖也仍在 common classpath；APK 大小未测量。此轮只落了 flavor 与运行时开关。若直接发布 kid，瘦身收益尚未兑现。
 - 家庭模式现有 guardian 是第一位主家长；多家长 UI/成员管理/添加第二家长未做。完整 `voice` 模型、音频采集、ASR、ONNX 依赖未做。
@@ -203,3 +203,12 @@
 - 渠道运行时快照、配置模型、投影器和飞书网关能力仍在 common，因此 kid 保留飞书通道但不存在其它渠道实现。JavaMail/activation 相关源码引用只出现在 `src/full`。
 - 组合根不再直接构造 Telegram/Email/ClawHub 具体类型，改为调用 `FlavorComposition`；渠道与市场专属测试迁至 `src/testFull`。常规全量回归：full 820 tests / 0 failures / 3 skipped；kid 743 tests / 0 failures / 13 skipped。
 - 下一步：Cron/Heartbeat 自动化与 Always-on 移至 full，并将对应 Manifest 组件迁入 full 清单。
+
+## 2026-12-19 kid 瘦身第六步：Cron/Heartbeat 与 Always-on 迁移
+
+- `CronService`、`CronRepository`、`CronLogStore`、Cron/Heartbeat 接收器与调度 Worker、`AutomationRuntimeLifecycle`、Cron 工具实现迁至 `src/full`；common 只保留 `CronTypes`、`CronConfigUpdate`、`CronJobUpdate` 模型以及 `CronRuntimeService` / `CronLogAccess` / `HeartbeatRuntimeScheduler` 端口。
+- `GatewayRuntime` 通过 `AutomationRuntimeFeature` 与 `AutomationTurnRunner` 委托 Cron/Heartbeat 生命周期和 Agent 轮次；kid 的 `FlavorComposition` 注入 no-op scheduler，禁用 Cron 工具与 heartbeat 工具，不创建外部调度器。
+- `AlwaysOnCoordinator`、恢复策略、Shell 注册表、Android 平台适配、网关可用性适配、服务壳与接收器迁至 `src/full`；common 保留 `AlwaysOnControl` 契约和 UI 读取模型。`AppContainer` 通过 `FlavorComposition.createAlwaysOnControl(...)` 取得控制端，`PalmClawApplication` 通过 `FlavorComposition.onApplicationCreated(...)` 触发初始化；kid 注入 `DisabledAlwaysOnControl`。
+- 主 `AndroidManifest.xml` 不再声明 Cron/Heartbeat/Always-on 组件及专用权限；这些声明迁入 `src/full/AndroidManifest.xml`。APK Analyzer 检查：kid APK 中 `CronService`、`DiscordChannelAdapter`、`ClawHubClient`、`AlwaysOnCoordinator`、`DefaultMcpRuntimeLifecycle` 等类的命中数为 0，full APK 仍包含；kid 合并清单不含 Always-on 服务、Cron/Heartbeat 接收器和专用权限。
+- 回归结果：full 820 tests / 0 failures / 3 skipped；kid 697 tests / 0 failures / 13 skipped；`compileFullDebugAndroidTestKotlin`、`assembleFullDebug`、`assembleKidDebug` 均通过。kid 运行时依赖仍无 MCP/Ktor、PDF/Office、JavaMail/activation、WorkManager、icu4j。
+- 说明：当前 APK 文件字节数仍为 full 145,072,125 B、kid 144,611,190 B；物理代码与组件已迁出，但 dex/lib 压缩与未裁剪资源使差值暂未继续体现。后续如继续瘦身，应优先处理资源/原生库与 kid 不需要的设置页可见性，不应把本次迁移描述为已完成所有 APK 优化。

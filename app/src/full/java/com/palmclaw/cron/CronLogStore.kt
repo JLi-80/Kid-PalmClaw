@@ -2,32 +2,33 @@ package com.palmclaw.cron
 
 import android.content.Context
 import com.palmclaw.config.AppStoragePaths
+import com.palmclaw.runtime.automation.CronLogAccess
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class CronLogStore(context: Context) {
+class CronLogStore(context: Context) : CronLogAccess {
     private val logFile = AppStoragePaths.cronLogFile(context).apply {
         parentFile?.mkdirs()
     }
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 
     @Synchronized
-    fun append(raw: String) {
+    override fun append(raw: String) {
         val line = "[${timeFormat.format(Date())}] $raw"
         logFile.appendText(line + "\n", Charsets.UTF_8)
         trimIfNeeded()
     }
 
     @Synchronized
-    fun readRecent(maxLines: Int = 300): String {
+    override fun readRecent(maxLines: Int): String {
         if (!logFile.exists()) return ""
         val lines = logFile.readLines(Charsets.UTF_8)
         return lines.takeLast(maxLines).joinToString("\n")
     }
 
     @Synchronized
-    fun clear() {
+    override fun clear() {
         if (logFile.exists()) {
             logFile.writeText("", Charsets.UTF_8)
         }

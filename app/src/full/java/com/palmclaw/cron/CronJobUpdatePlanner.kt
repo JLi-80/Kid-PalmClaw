@@ -1,33 +1,5 @@
 package com.palmclaw.cron
 
-sealed interface CronFieldUpdate<out T> {
-    data object Unchanged : CronFieldUpdate<Nothing>
-    data class Set<T>(val value: T) : CronFieldUpdate<T>
-}
-
-data class CronJobUpdate(
-    val name: CronFieldUpdate<String> = CronFieldUpdate.Unchanged,
-    val enabled: CronFieldUpdate<Boolean> = CronFieldUpdate.Unchanged,
-    val schedule: CronFieldUpdate<CronSchedule> = CronFieldUpdate.Unchanged,
-    val message: CronFieldUpdate<String> = CronFieldUpdate.Unchanged,
-    val deliver: CronFieldUpdate<Boolean> = CronFieldUpdate.Unchanged,
-    val channel: CronFieldUpdate<String?> = CronFieldUpdate.Unchanged,
-    val to: CronFieldUpdate<String?> = CronFieldUpdate.Unchanged,
-    val sessionId: CronFieldUpdate<String?> = CronFieldUpdate.Unchanged,
-    val deleteAfterRun: CronFieldUpdate<Boolean> = CronFieldUpdate.Unchanged
-) {
-    fun hasChanges(): Boolean = listOf(
-        name,
-        enabled,
-        schedule,
-        message,
-        deliver,
-        channel,
-        to,
-        sessionId,
-        deleteAfterRun
-    ).any { it !== CronFieldUpdate.Unchanged }
-}
 
 internal object CronJobUpdatePlanner {
     fun apply(

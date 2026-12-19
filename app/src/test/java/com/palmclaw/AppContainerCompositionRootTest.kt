@@ -24,20 +24,34 @@ class AppContainerCompositionRootTest {
 
         assertTrue(application.contains("override fun onCreate()"))
         assertTrue(application.contains("appContainer"))
-        assertTrue(application.contains("AlwaysOnRuntimeAccess.requestReconcile("))
-        assertTrue(application.contains("AlwaysOnTrigger.INITIALIZE"))
+        assertTrue(application.contains("FlavorComposition.onApplicationCreated(this)"))
+
+        val fullComposition = sourceFile(
+            "src/full/java/com/palmclaw/FlavorComposition.kt",
+            "app/src/full/java/com/palmclaw/FlavorComposition.kt"
+        ).readText()
+        assertTrue(fullComposition.contains("AlwaysOnRuntimeAccess.requestReconcile("))
+        assertTrue(fullComposition.contains("AlwaysOnTrigger.INITIALIZE"))
     }
 
     @Test
-    fun `always-on foreground service declares its persistent gateway use`() {
-        val manifest = sourceFile("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")
-            .readText()
+    fun `always-on foreground service is declared only in the full manifest`() {
+        val mainManifest = sourceFile(
+            "src/main/AndroidManifest.xml",
+            "app/src/main/AndroidManifest.xml"
+        ).readText()
+        val fullManifest = sourceFile(
+            "src/full/AndroidManifest.xml",
+            "app/src/full/AndroidManifest.xml"
+        ).readText()
 
-        assertTrue(manifest.contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE"))
-        assertTrue(manifest.contains("""android:foregroundServiceType="specialUse""""))
-        assertTrue(manifest.contains("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"))
-        assertFalse(manifest.contains("android.permission.FOREGROUND_SERVICE_DATA_SYNC"))
-        assertFalse(manifest.contains("""android:foregroundServiceType="dataSync""""))
+        assertFalse(mainManifest.contains("AlwaysOnGatewayService"))
+        assertFalse(mainManifest.contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE"))
+        assertTrue(fullManifest.contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE"))
+        assertTrue(fullManifest.contains("""android:foregroundServiceType="specialUse""""))
+        assertTrue(fullManifest.contains("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"))
+        assertFalse(fullManifest.contains("android.permission.FOREGROUND_SERVICE_DATA_SYNC"))
+        assertFalse(fullManifest.contains("""android:foregroundServiceType="dataSync""""))
     }
 
     @Test

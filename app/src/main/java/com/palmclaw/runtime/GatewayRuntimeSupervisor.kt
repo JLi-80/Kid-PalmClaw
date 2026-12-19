@@ -1,6 +1,5 @@
 package com.palmclaw.runtime
 
-import com.palmclaw.BuildConfig
 import android.app.Application
 import android.content.Context
 import com.palmclaw.AppContainer
@@ -87,7 +86,6 @@ private object RealGatewayRuntimeFactory : GatewayRuntimeFactory {
         return RealGatewayRuntimeHandle(
             GatewayRuntime(
                 app = app,
-                enableAutomation = !BuildConfig.KID_EDITION,
                 onStateChanged = onStateChanged,
                 dependencies = AppContainer.from(app).gatewayRuntimeDependencies
             )
