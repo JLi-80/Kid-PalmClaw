@@ -254,7 +254,8 @@ class AppContainer(private val app: Application) {
         configStore = configStore,
         messageRepository = messageRepository,
         sessionRepository = sessionRepository,
-        heartbeatDocument = heartbeatDocFile
+        heartbeatDocument = heartbeatDocFile,
+        legacyWriteBlocked = { familyRepository.isFamilyModeEnabledCached() }
     )
     internal val runtimeControlService = RuntimeControlService(
         persistence = runtimeControlPersistence,
@@ -333,7 +334,10 @@ class AppContainer(private val app: Application) {
         clawHubClient = clawHubClient,
         skillInstallService = skillInstallService
     )
-    val channelBindingService: ChannelBindingService = ConfigStoreChannelBindingService(configStore)
+    val channelBindingService: ChannelBindingService = ConfigStoreChannelBindingService(
+        configStore = configStore,
+        legacyWriteBlocked = { familyRepository.isFamilyModeEnabledCached() }
+    )
     val chatViewModelDependencies: ChatViewModelDependencies = ChatViewModelDependencies(
         chatRepository = chatRepository,
         runtimeStatusSource = runtimeApplicationGateway,

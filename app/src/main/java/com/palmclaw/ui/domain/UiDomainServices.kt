@@ -6,6 +6,8 @@ import com.palmclaw.bus.OutboundMessage
 import com.palmclaw.config.AlwaysOnConfig
 import com.palmclaw.config.ChannelsConfig
 import com.palmclaw.config.ConfigStore
+import com.palmclaw.family.auth.CapabilityDeniedException
+import com.palmclaw.family.model.CapabilityDenial
 import com.palmclaw.family.model.TurnAuthority
 import com.palmclaw.config.SessionChannelBinding
 import com.palmclaw.runtime.RuntimeApplicationService
@@ -469,11 +471,16 @@ interface ChannelBindingService {
 }
 
 class ConfigStoreChannelBindingService(
-    private val configStore: ConfigStore
+    private val configStore: ConfigStore,
+    private val legacyWriteBlocked: () -> Boolean = { false }
 ) : ChannelBindingService {
+    private fun requireLegacyWriteAllowed() {
+        if (legacyWriteBlocked()) throw CapabilityDeniedException(CapabilityDenial.ROLE_NOT_ALLOWED)
+    }
     override fun getChannelsConfig(): ChannelsConfig = configStore.getChannelsConfig()
 
     override fun saveChannelsConfig(config: ChannelsConfig) {
+        requireLegacyWriteAllowed()
         configStore.saveChannelsConfig(config)
     }
 
@@ -482,10 +489,12 @@ class ConfigStoreChannelBindingService(
     }
 
     override fun saveSessionChannelBinding(binding: SessionChannelBinding) {
+        requireLegacyWriteAllowed()
         configStore.saveSessionChannelBinding(binding)
     }
 
     override fun clearSessionChannelBinding(sessionId: String) {
+        requireLegacyWriteAllowed()
         configStore.clearSessionChannelBinding(sessionId)
     }
 }

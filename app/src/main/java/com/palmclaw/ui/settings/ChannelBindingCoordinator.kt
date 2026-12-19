@@ -49,7 +49,8 @@ internal class ChannelBindingCoordinator(
     private val stateStore: ChatStateStore,
     private val channelBindingService: ChannelBindingService,
     private val emailAddressValidator: EmailAddressValidator,
-    private val actions: Actions
+    private val actions: Actions,
+    private val isSettingsWriteBlocked: () -> Boolean = { false }
 ) {
     data class Actions(
         val setSessionChannelEnabled: (String, Boolean) -> Unit,
@@ -194,8 +195,10 @@ internal class ChannelBindingCoordinator(
         )
     }
 
-    fun setSessionChannelEnabled(sessionId: String, enabled: Boolean) =
+    fun setSessionChannelEnabled(sessionId: String, enabled: Boolean) {
+        if (isSettingsWriteBlocked()) return
         actions.setSessionChannelEnabled(sessionId, enabled)
+    }
 
     fun discoverTelegramChatsForBinding(botToken: String) =
         actions.discoverTelegramChatsForBinding(botToken)
@@ -253,6 +256,7 @@ internal class ChannelBindingCoordinator(
     fun refreshSessionConnectionStatus() = actions.refreshSessionConnectionStatus()
 
     private fun saveSessionChannelBinding(request: SaveSessionChannelBindingRequest) {
+        if (isSettingsWriteBlocked()) return
         val sid = request.sessionId.trim()
         if (sid.isBlank()) return
         scope.launch {

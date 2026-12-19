@@ -290,7 +290,8 @@ class ChatViewModel(
             refreshSessionConnectionStatus = ::refreshSessionConnectionStatusInternal,
             refreshSessionBindingsInState = ::refreshSessionBindingsInState,
             refreshGatewayRuntimeConfig = { runtimeRefreshGateway.refreshGatewayRuntimeConfig() }
-        )
+        ),
+        isSettingsWriteBlocked = { environment.familyModeEnabledCached() }
     )
     private val runtimeCoordinator = RuntimeCoordinator(
         stateStore = _uiState,

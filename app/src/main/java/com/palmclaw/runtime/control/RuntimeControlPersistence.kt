@@ -7,6 +7,8 @@ import com.palmclaw.config.ConfigStore
 import com.palmclaw.config.HeartbeatConfig
 import com.palmclaw.config.McpHttpConfig
 import com.palmclaw.config.SessionChannelBinding
+import com.palmclaw.family.auth.CapabilityDeniedException
+import com.palmclaw.family.model.CapabilityDenial
 import com.palmclaw.storage.MessageRepository
 import com.palmclaw.storage.SessionRepository
 import com.palmclaw.storage.entities.SessionEntity
@@ -41,12 +43,16 @@ internal class AppRuntimeControlPersistence(
     private val configStore: ConfigStore,
     private val messageRepository: MessageRepository,
     private val sessionRepository: SessionRepository,
-    private val heartbeatDocument: File
+    private val heartbeatDocument: File,
+    private val legacyWriteBlocked: () -> Boolean = { false }
 ) : RuntimeControlPersistence {
+    private fun requireLegacyWriteAllowed() {
+        if (legacyWriteBlocked()) throw CapabilityDeniedException(CapabilityDenial.ROLE_NOT_ALLOWED)
+    }
     override fun getAppConfig(): AppConfig = configStore.getConfig()
-    override fun saveAppConfig(config: AppConfig) = configStore.saveConfig(config)
+    override fun saveAppConfig(config: AppConfig) { requireLegacyWriteAllowed(); configStore.saveConfig(config) }
     override fun getHeartbeatConfig(): HeartbeatConfig = configStore.getHeartbeatConfig()
-    override fun saveHeartbeatConfig(config: HeartbeatConfig) = configStore.saveHeartbeatConfig(config)
+    override fun saveHeartbeatConfig(config: HeartbeatConfig) { requireLegacyWriteAllowed(); configStore.saveHeartbeatConfig(config) }
     override fun getHeartbeatLastTriggeredAtMs(): Long = configStore.getHeartbeatLastTriggeredAtMs()
     override fun getHeartbeatNextTriggerAtMs(): Long = configStore.getHeartbeatNextTriggerAtMs()
 
@@ -60,9 +66,9 @@ internal class AppRuntimeControlPersistence(
     }
 
     override fun getChannelsConfig(): ChannelsConfig = configStore.getChannelsConfig()
-    override fun saveChannelsConfig(config: ChannelsConfig) = configStore.saveChannelsConfig(config)
+    override fun saveChannelsConfig(config: ChannelsConfig) { requireLegacyWriteAllowed(); configStore.saveChannelsConfig(config) }
     override fun getSessionChannelBindings(): List<SessionChannelBinding> = configStore.getSessionChannelBindings()
-    override fun saveSessionChannelBinding(binding: SessionChannelBinding) = configStore.saveSessionChannelBinding(binding)
+    override fun saveSessionChannelBinding(binding: SessionChannelBinding) { requireLegacyWriteAllowed(); configStore.saveSessionChannelBinding(binding) }
     override fun getMcpHttpConfig(): McpHttpConfig = configStore.getMcpHttpConfig()
     override suspend fun listSessions(): List<SessionEntity> = sessionRepository.listSessions()
 
