@@ -194,7 +194,6 @@ dependencies {
     implementation("io.noties.markwon:ext-tables:4.6.2")
     implementation("androidx.media3:media3-exoplayer:1.9.2")
     implementation("androidx.media3:media3-ui:1.9.2")
-    implementation("androidx.work:work-runtime-ktx:2.11.1")
     implementation("com.larksuite.oapi:oapi-sdk:2.5.3")
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")

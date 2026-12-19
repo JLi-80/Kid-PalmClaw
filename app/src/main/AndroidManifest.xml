@@ -112,6 +112,11 @@
         </receiver>
 
         <receiver
+            android:name=".runtime.AlwaysOnHealthCheckReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
             android:name=".runtime.AlwaysOnBootReceiver"
             android:enabled="true"
             android:exported="true">

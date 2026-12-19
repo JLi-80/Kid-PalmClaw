@@ -6,23 +6,17 @@ import org.junit.Test
 
 class BackgroundWorkerCancellationGuardTest {
     @Test
-    fun `cron and heartbeat workers preserve coroutine cancellation`() {
-        assertDoWorkRethrowsCancellation(
-            sourcePath = "app/src/main/java/com/palmclaw/cron/CronDispatchWorker.kt"
-        )
-        assertDoWorkRethrowsCancellation(
-            sourcePath = "app/src/main/java/com/palmclaw/heartbeat/HeartbeatDispatchWorker.kt"
-        )
+    fun `background workers preserve coroutine cancellation`() {
+        assertWorkerRethrowsCancellation("app/src/main/java/com/palmclaw/cron/CronDispatchWorker.kt")
+        assertWorkerRethrowsCancellation("app/src/main/java/com/palmclaw/heartbeat/HeartbeatDispatchWorker.kt")
+        assertWorkerRethrowsCancellation("app/src/main/java/com/palmclaw/runtime/AlwaysOnHealthCheckWorker.kt")
     }
 
-    private fun assertDoWorkRethrowsCancellation(sourcePath: String) {
+    private fun assertWorkerRethrowsCancellation(sourcePath: String) {
         val source = resolveSource(sourcePath).readText()
-        val doWorkBody = source
-            .substringAfter("override suspend fun doWork(): Result")
-            .substringBefore("companion object")
-        val cancellationCatch = doWorkBody.indexOf("catch (cancelled: CancellationException)")
-        val cancellationRethrow = doWorkBody.indexOf("throw cancelled", cancellationCatch)
-        val retryableCatch = doWorkBody.indexOf("catch (error: Exception)")
+        val cancellationCatch = source.indexOf("catch (cancelled: CancellationException)")
+        val cancellationRethrow = source.indexOf("throw cancelled", cancellationCatch)
+        val retryableCatch = source.indexOf("catch (error: Exception)")
 
         assertTrue("$sourcePath must catch cancellation explicitly", cancellationCatch >= 0)
         assertTrue("$sourcePath must rethrow cancellation", cancellationRethrow > cancellationCatch)

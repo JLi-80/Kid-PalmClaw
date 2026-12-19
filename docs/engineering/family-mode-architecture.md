@@ -170,3 +170,12 @@
 - `WorkspaceTextCodec`：用 `LightweightCharsetDetector` 替代 `IcuLegacyCharsetDetector`（UTF-8 严格解码 + 轻量 Big5/GB18030/Shift_JIS/windows-1252 严解码/可打印率打分），并删除 `com.ibm.icu:icu4j:78.3` 依赖。
 - `kidDebugRuntimeClasspath` 已无 icu4j；`assembleFullDebug` / `assembleKidDebug` 当前 APK 均 145,072,497 字节——其它 common classpath 依赖（MCP/Ktor、PDF/Office、飞书、JavaMail、WorkManager、ONNX）尚未迁移，kid 物理瘦身收益还未兑现。
 - 其它 TODO：MCP、ClawHub、cron、heartbeat、always-on、channels 的 `src/full` 迁移与 `RuntimeFeature` 边界仍待做。
+
+## 2026-12-19 kid 瘦身第二步：移除 WorkManager
+
+- `CronDispatchWorker` / `HeartbeatDispatchWorker` 从 `CoroutineWorker` 改为 alarm 驱动的轻量协程调度对象（保留 cancellation 捕获与 rethrow 语义）。
+- `AlwaysOnHealthCheckWorker` 改为 AlarmManager + 新 `AlwaysOnHealthCheckReceiver`（已在 AndroidManifest 注册）；保留 watchdog/recovery 共享状态 flag。
+- 删除 `androidx.work:work-runtime-ktx:2.11.1`；`kidDebugRuntimeClasspath` 无 work-runtime。
+- 更新 `BackgroundWorkerCancellationGuardTest` 为 source-level cancellation guard（覆盖三个 worker）。
+- APK 目前 full / kid 均为 145,072,125 字节（WorkManager 移除收益很小，其余 common 依赖尚未迁走）。
+- 按要求保留飞书通道，本轮未动 channels；其余 channel / MCP / ClawHub / cron / heartbeat / always-on 的 src/full 迁移仍待做。
