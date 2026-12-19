@@ -26,6 +26,7 @@ Connected tests are appropriate for Room migrations, document readers, provider 
 | Storage and workspace | Migrations, integrity, path boundaries, encoding, atomic writes, and failure recovery. |
 | Channels and MCP | Identity, lifecycle, reconnect, stale callback cleanup, capability publication, and safe status projection. |
 | UI and settings | State mapping, session switching, processing, history, input behavior, localization, and structural ownership guards. |
+| Family mode | Actor authority, capability policy, usage gate, safety pipeline, guardian alerts, companion profile, voice identity/transcription. |
 
 ## Device and Emulator QA
 

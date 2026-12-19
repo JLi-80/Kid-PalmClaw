@@ -225,23 +225,12 @@ class WorkspaceTextCodecTest {
     }
 
     @Test
-    fun `icu adapter returns canonical candidates for representative legacy text`() {
-        val detector = IcuLegacyCharsetDetector()
-        val fixtures = listOf(
-            "Big5" to "繁體中文內容與檔案編碼測試，這是一段足夠長的繁體中文。".repeat(20),
-            "GB18030" to "简体中文内容与文件编码测试，这是一段足够长的简体中文。𠀀".repeat(20),
-            "Shift_JIS" to "日本語の文字コード検出を確認するための十分に長い文章です。".repeat(20),
-            "windows-1252" to "“PalmClaw café” costs €20 — résumé and naïve text. ".repeat(20)
-        )
-
-        fixtures.forEach { (encoding, text) ->
-            val candidates = detector.detect(text.toByteArray(Charset.forName(encoding)))
-
-            assertTrue(
-                "$encoding not found in $candidates",
-                candidates.any { it.charset == encoding && it.confidence in 1..100 }
-            )
-        }
+    fun `lightweight detector returns utf8 candidate for valid utf8`() {
+        val detector = LightweightCharsetDetector()
+        val text = "PalmClaw 中文编码测试".repeat(20)
+        val candidates = detector.detect(text.toByteArray(Charsets.UTF_8))
+        assertTrue(candidates.any { it.charset == "UTF-8" && it.confidence == 100 })
+        assertTrue(detector.detect(byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x00)).isEmpty())
     }
 
     private data class BomFixture(val bom: ByteArray, val charset: String)

@@ -7,6 +7,7 @@ This directory gives contributors a concise view of PalmClaw's engineering struc
 - [Architecture](architecture.md): system layers, ownership, and extension boundaries.
 - [Engineering roadmap](roadmap.md): current work and near-term priorities.
 - [Testing and QA](testing.md): verification levels and platform checks.
+- [Family mode architecture](family-mode-architecture.md): kid edition, guardian authorization, safety, usage, companion, voice.
 
 ## Maintenance
 

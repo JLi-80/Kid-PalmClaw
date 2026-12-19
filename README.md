@@ -27,7 +27,7 @@
   <a href="https://github.com/ModalityDance/PalmClaw/releases">
     <img src="https://img.shields.io/github/downloads/ModalityDance/PalmClaw/total?style=for-the-badge&label=Release%20Downloads" alt="Release Downloads">
   </a>
-  <img src="https://img.shields.io/badge/Tests-769-2ecc71?style=for-the-badge" alt="769 tests">
+  <img src="https://img.shields.io/badge/Tests-820-2ecc71?style=for-the-badge" alt="820 tests">
   <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android">
   <img src="https://img.shields.io/badge/Language-Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin">
 </div>
@@ -67,6 +67,18 @@ It keeps sessions, context management, memory, skills, tools, and the agent loop
   Use built-in or custom LLM providers, MCP servers, and bundled or installed skills.
 
 
+<a name="kid-edition"></a>
+## 🧒 Kid Edition (Family Mode)
+
+`kid` is the family-oriented product flavor of PalmClaw. It keeps the shared session, memory, provider, file, web, media, and agent core, and adds:
+
+- **Family members and authorization** — child, guardian, and owner-guardian roles with host-issued `TurnAuthority` and one shared `CapabilityPolicy` for UI, settings, and tool calls.
+- **Guardian center** — child profile and companion style, usage limits and daily ledger, crisis-signal alerts (local notification, HTTPS webhook, Telegram), and voice profile enrollment.
+- **Kid safety defaults** — a fixed child tool allowlist, static safe replies for CRITICAL safety signals, alert dispatch with backoff retry, and per-member workspace/memory isolation.
+
+Status (2026-12-19): core family-mode pieces are implemented; physical `kid` slimming (MCP / ClawHub / Cron / Always-on removed from the kid classpath) is still in progress. See [docs/engineering/family-mode-architecture.md](docs/engineering/family-mode-architecture.md).
+
+
 <a name="demos"></a>
 ## 🎬 Demos
 
@@ -91,6 +103,7 @@ It keeps sessions, context management, memory, skills, tools, and the agent loop
 <a name="news"></a>
 ## 📰 News
 
+- 🧒 **[2026.12.19] Kid Edition / family mode:** Added multi-member authorization, guardian center, usage limits, safety alerts, companion profiles, and a voice input chain; unit tests now cover 820 cases.
 
 - 🚀 **[2026.08.26] v0.3.1 Native Tools, Runtime Reliability & MCP Update:** Expanded workspace files and native tools; strengthened Cron, Always-on, channels, and MCP; improved provider endpoint compatibility and chat response timing; and increased coverage to 769 tests.
 - 🎉 **[2026.08.23] Paper Accepted!** We are happy to share that [PalmClaw: A Native On-Device Agent Framework for Mobile Phones](https://arxiv.org/abs/2607.13027) has been accepted to EMNLP 2026 System Demonstrations!

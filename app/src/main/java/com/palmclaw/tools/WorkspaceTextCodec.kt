@@ -1,6 +1,5 @@
 package com.palmclaw.tools
 
-import com.ibm.icu.text.CharsetDetector
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.Charset
@@ -28,36 +27,53 @@ internal fun interface LegacyCharsetDetector {
     fun detect(bytes: ByteArray): List<WorkspaceTextEncodingCandidate>
 }
 
-internal class IcuLegacyCharsetDetector : LegacyCharsetDetector {
+internal class LightweightCharsetDetector : LegacyCharsetDetector {
     override fun detect(bytes: ByteArray): List<WorkspaceTextEncodingCandidate> {
         if (bytes.isEmpty()) return emptyList()
-
-        return runCatching {
-            val detector = CharsetDetector()
-            CharsetDetector.getAllDetectableCharsets().forEach { name ->
-                detector.setDetectableCharset(name, canonicalDetectedCharsetName(name) != null)
-            }
-            detector.setText(bytes)
-            detector.detectAll()
-                .mapNotNull { match ->
-                    canonicalDetectedCharsetName(match.name)?.let { canonicalName ->
-                        WorkspaceTextEncodingCandidate(
-                            charset = canonicalName,
-                            confidence = match.confidence.coerceIn(0, 100)
-                        )
-                    }
-                }
-                .groupBy { it.charset }
-                .map { (charset, matches) ->
-                    WorkspaceTextEncodingCandidate(
-                        charset = charset,
-                        confidence = matches.maxOf { it.confidence }
-                    )
-                }
-                .sortedByDescending { it.confidence }
-        }.getOrDefault(emptyList())
+        val utf8 = strictDecode(bytes, StandardCharsets.UTF_8)
+        if (utf8 != null) return listOf(WorkspaceTextEncodingCandidate("UTF-8", 100))
+        return LEGACY_CANDIDATES.mapNotNull { name ->
+            val charset = charsetOrNull(name) ?: return@mapNotNull null
+            val text = strictDecode(bytes, charset) ?: return@mapNotNull null
+            val confidence = plausibilityScore(text)
+            if (confidence >= 50) WorkspaceTextEncodingCandidate(name, confidence) else null
+        }.sortedByDescending { it.confidence }
     }
 
+    private fun strictDecode(bytes: ByteArray, charset: Charset): String? = runCatching {
+        charset.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes))
+            .toString()
+    }.getOrNull()
+
+    /** Cheap CJK/printable ratio heuristic; private-use and control chars are penalised. */
+    private fun plausibilityScore(text: String): Int {
+        var good = 0
+        var bad = 0
+        for (ch in text) {
+            when {
+                ch.code in 0x20..0x7E -> good++
+                ch.code in 0x4E00..0x9FFF -> good += 2
+                ch.code in 0x3040..0x30FF -> good += 2
+                ch.code in 0xAC00..0xD7AF -> good += 2
+                ch.code in 0x3000..0x303F -> good++
+                ch.code in 0x2010..0x2027 -> good++
+                ch.code in 0xC0..0xFF -> good++
+                ch.isWhitespace() -> good++
+                ch.code in 0xE000..0xF8FF -> bad += 4
+                Character.isISOControl(ch) -> bad += 4
+                else -> bad++
+            }
+        }
+        val total = good + bad
+        return if (total == 0) 0 else good * 100 / total
+    }
+
+    companion object {
+        private val LEGACY_CANDIDATES = listOf("Big5", "GB18030", "Shift_JIS", "windows-1252")
+    }
 }
 
 internal data class WorkspaceTextFormat internal constructor(
@@ -326,7 +342,7 @@ internal class WorkspaceTextCodec(
 
     companion object {
         val default: WorkspaceTextCodec by lazy {
-            WorkspaceTextCodec(IcuLegacyCharsetDetector())
+            WorkspaceTextCodec(LightweightCharsetDetector())
         }
 
         private const val MINIMUM_DETECTION_CONFIDENCE = 50
@@ -382,6 +398,7 @@ private fun canonicalizeCandidate(
 
 private fun canonicalDetectedCharsetName(raw: String): String? {
     return when (raw.trim().lowercase().replace('_', '-')) {
+        "utf-8", "utf8" -> "UTF-8"
         "big5", "big-5" -> "Big5"
         "gb18030" -> "GB18030"
         "shift-jis", "shiftjis", "sjis", "ms-kanji" -> "Shift_JIS"

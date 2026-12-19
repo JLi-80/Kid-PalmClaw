@@ -164,3 +164,9 @@
 - 新增 `VoiceModelAssetLoader`：从 `filesDir/voice/wespeaker_resnet.onnx` + `wespeaker_resnet.sha256` 读取模型，校验 64 hex sha；缺失时返回 null，AppContainer 回退 `UnconfiguredVoiceEmbeddingExtractor`（fail-closed）。
 - 新单测 `VoiceFeatureExtractorTest`：1s 440Hz 正弦帧矩阵、静音/短输入、Raw 契约。
 - 仍未做：把实际 WeSpeaker 权重放进 filesDir（需要用户/发布提供）、kid 物理瘦身。
+
+## 2026-12-19 kid 瘦身第一步：移除 icu4j
+
+- `WorkspaceTextCodec`：用 `LightweightCharsetDetector` 替代 `IcuLegacyCharsetDetector`（UTF-8 严格解码 + 轻量 Big5/GB18030/Shift_JIS/windows-1252 严解码/可打印率打分），并删除 `com.ibm.icu:icu4j:78.3` 依赖。
+- `kidDebugRuntimeClasspath` 已无 icu4j；`assembleFullDebug` / `assembleKidDebug` 当前 APK 均 145,072,497 字节——其它 common classpath 依赖（MCP/Ktor、PDF/Office、飞书、JavaMail、WorkManager、ONNX）尚未迁移，kid 物理瘦身收益还未兑现。
+- 其它 TODO：MCP、ClawHub、cron、heartbeat、always-on、channels 的 `src/full` 迁移与 `RuntimeFeature` 边界仍待做。

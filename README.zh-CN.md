@@ -27,7 +27,7 @@
   <a href="https://github.com/ModalityDance/PalmClaw/releases">
     <img src="https://img.shields.io/github/downloads/ModalityDance/PalmClaw/total?style=for-the-badge&label=%E7%B4%AF%E8%AE%A1%E4%B8%8B%E8%BD%BD" alt="累计下载">
   </a>
-  <img src="https://img.shields.io/badge/%E6%B5%8B%E8%AF%95-769-2ecc71?style=for-the-badge" alt="769 个测试">
+  <img src="https://img.shields.io/badge/%E6%B5%8B%E8%AF%95-820-2ecc71?style=for-the-badge" alt="820 个测试">
   <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android">
   <img src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin">
 </div>
@@ -67,6 +67,18 @@ PalmClaw 是一个受 [OpenClaw](https://github.com/openclaw/openclaw) 启发的
   支持内置或自定义 LLM Provider、MCP Server，以及内置或用户安装的 Skills。
 
 
+<a name="kid-edition"></a>
+## 🧒 儿童版（家庭模式）
+
+`kid` 是面向家庭的 PalmClaw 产品风味：保留共享的会话、记忆、Provider、文件、Web、媒体和 Agent 核心，并增加：
+
+- **家庭成员与授权** — 孩子、家长、主家长角色；宿主生成的 `TurnAuthority`，UI、设置和工具调用共用同一套 `CapabilityPolicy`。
+- **家长中心** — 孩子画像与伙伴人设、使用时长与日账本、危机信号告警（本地通知 / HTTPS Webhook / Telegram）以及声纹注册。
+- **儿童安全默认值** — 孩子固定工具白名单、CRITICAL 安全信号静态安全回复、带退避重试的告警派发、按成员的 workspace / memory 隔离。
+
+状态（2026-12-19）：家庭模式核心能力已落地；`kid` 物理瘦身（从 kid classpath 移除 MCP / ClawHub / Cron / Always-on）仍在进行。详见 [docs/engineering/family-mode-architecture.md](docs/engineering/family-mode-architecture.md)。
+
+
 <a name="demos"></a>
 ## 演示
 
@@ -91,6 +103,7 @@ PalmClaw 是一个受 [OpenClaw](https://github.com/openclaw/openclaw) 启发的
 <a name="news"></a>
 ## 最新动态
 
+- 🧒 **[2026.12.19] 儿童版 / 家庭模式：** 新增多成员授权、家长中心、使用时长、安全告警、伙伴画像和语音输入链路；单元测试覆盖 820 个用例。
 - 🚀 **[2026.08.26] v0.3.1 原生工具、运行时可靠性与 MCP 更新：** 完善 workspace 文件与原生工具，加强 Cron、常驻模式、渠道和 MCP，改进 Provider 端点兼容性与聊天响应时序，并将测试覆盖扩展至 769 个。
 - 🎉 **[2026.08.23] 论文录用！** 很高兴与大家分享，[PalmClaw: A Native On-Device Agent Framework for Mobile Phones](https://arxiv.org/abs/2607.13027) 已被 EMNLP 2026 System Demonstrations 接收！
 - 📄 **[2026.07.16] 论文发布：** 我们的论文 [PalmClaw: A Native On-Device Agent Framework for Mobile Phones](https://arxiv.org/abs/2607.13027) 现已发布于 arXiv。
@@ -137,6 +150,7 @@ PalmClaw 是一个受 [OpenClaw](https://github.com/openclaw/openclaw) 启发的
 
 - [项目简介](#项目简介)
 - [核心特性](#核心特性)
+- [🧒 儿童版（家庭模式）](#kid-edition)
 - [演示](#演示)
 - [最新动态](#最新动态)
   - [路线图](#路线图)
