@@ -52,7 +52,13 @@ class SessionWorkspaceManager(
         ensureDirectory(trashRoot)
     }
 
-    fun sharedWorkspaceRoot(): File = sharedWorkspaceRoot.canonicalFile
+    fun sharedWorkspaceRoot(scopeId: String? = null): File {
+        val clean = scopeId?.trim().orEmpty()
+        if (clean.isBlank()) return sharedWorkspaceRoot.canonicalFile
+        val dir = File(File(sharedWorkspaceRoot, "families"), stableDirectoryName(clean)).canonicalFile
+        ensureDirectory(dir)
+        return dir
+    }
 
     fun sessionsRoot(): File = sessionsRoot.canonicalFile
 

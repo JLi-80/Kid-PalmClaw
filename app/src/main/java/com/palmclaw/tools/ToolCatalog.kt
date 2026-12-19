@@ -1,5 +1,7 @@
 package com.palmclaw.tools
 
+import com.palmclaw.agent.AgentLoop
+
 import android.content.Context
 import android.os.Environment
 import com.palmclaw.config.AppConfig
@@ -72,7 +74,8 @@ internal fun buildCoreTools(
         currentSessionIdProvider = currentSessionIdProvider,
         workspaceManager = sessionWorkspaceManager,
         sharedExternalRoot = runCatching { Environment.getExternalStorageDirectory().canonicalFile }.getOrNull(),
-        hasSharedStorageAccess = { hasAllFilesAccess(appContext) }
+        hasSharedStorageAccess = { hasAllFilesAccess(appContext) },
+        currentMemberIdProvider = { AgentLoop.currentMemberId() }
     )
     return mutableListOf<Tool>(
         MessageTool()

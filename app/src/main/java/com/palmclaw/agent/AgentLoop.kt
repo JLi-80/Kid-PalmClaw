@@ -70,7 +70,7 @@ class AgentLoop(
         authority: TurnAuthority = TurnAuthority.system(),
         turnId: String? = null,
         beforeRound: (suspend () -> Unit)? = null
-    ) = withContext(sessionContext(sessionId)) {
+    ) = withContext(sessionContext(sessionId) + memberContext(authority.actor.memberId)) {
         var cancelled = false
         val memoryScopeId = if (authority.actor.assurance == com.palmclaw.family.model.Assurance.LOCAL_CHILD) {
             authority.actor.memberId
@@ -397,10 +397,13 @@ class AgentLoop(
 
     companion object {
         private val sessionIdThreadLocal = ThreadLocal<String?>()
+        private val memberIdThreadLocal = ThreadLocal<String?>()
 
         fun currentSessionId(): String? = sessionIdThreadLocal.get()
+        fun currentMemberId(): String? = memberIdThreadLocal.get()
 
         private fun sessionContext(sessionId: String) = sessionIdThreadLocal.asContextElement(sessionId)
+        private fun memberContext(memberId: String) = memberIdThreadLocal.asContextElement(memberId)
         private const val TAG = "AgentLoop"
         private val BOOTSTRAP_TEMPLATE_FILES = listOf(
             "AGENT.md",

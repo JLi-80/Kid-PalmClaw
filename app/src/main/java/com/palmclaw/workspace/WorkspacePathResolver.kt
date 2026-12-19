@@ -8,7 +8,8 @@ class WorkspacePathResolver(
     private val currentSessionIdProvider: () -> String,
     private val workspaceManager: SessionWorkspaceManager,
     private val sharedExternalRoot: File? = null,
-    private val hasSharedStorageAccess: () -> Boolean = { true }
+    private val hasSharedStorageAccess: () -> Boolean = { true },
+    private val currentMemberIdProvider: () -> String? = { null }
 ) {
     private val ignoreCase = System.getProperty("os.name")
         .orEmpty()
@@ -23,7 +24,7 @@ class WorkspacePathResolver(
 
     fun currentWorkspaceRoot(): File = File(currentWorkspaceSnapshot().workspaceRoot).canonicalFile
 
-    fun sharedWorkspaceRoot(): File = workspaceManager.sharedWorkspaceRoot()
+    fun sharedWorkspaceRoot(): File = workspaceManager.sharedWorkspaceRoot(currentMemberIdProvider())
 
     fun sharedExternalRoot(): File? = sharedExternalRoot?.canonicalFile
 
