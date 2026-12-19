@@ -38,6 +38,9 @@ internal fun ChatConversationPane(
     onSendMessage: () -> Unit,
     onStopGeneration: () -> Unit,
     onLoadOlderMessages: () -> Unit,
+    voiceInputState: VoiceInputState = VoiceInputState(),
+    onStartVoiceInput: () -> Unit = {},
+    onStopVoiceInput: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -100,7 +103,10 @@ internal fun ChatConversationPane(
                     onPickAttachments = onPickAttachments,
                     onRemoveAttachment = onRemoveAttachment,
                     onSendMessage = onSendMessage,
-                    onStopGeneration = onStopGeneration
+                    onStopGeneration = onStopGeneration,
+                    voiceInputState = voiceInputState,
+                    onStartVoiceInput = onStartVoiceInput,
+                    onStopVoiceInput = onStopVoiceInput
                 )
             }
         }

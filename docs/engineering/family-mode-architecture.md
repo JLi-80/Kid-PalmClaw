@@ -141,3 +141,11 @@
 - `GuardianCenterActivity` 新增「语音转写配置」面板：端点 / 模型 / API Key，保存、清除并显示当前是否已配置。
 - 新单测 `VoiceTranscriptionSettingsCodecTest`：往返一致、空/坏 JSON 为 null。
 - 仍未做：语音入口接到 ChatViewModel、家长中心声纹注册 UI、ONNX 模型资产。
+
+## 2026-12-19 语音入口接到 ChatViewModel
+
+- 新增 `VoiceInputState`（available / recording / transcribing / error）与 `mergeVoiceTranscript` 纯函数。
+- `ChatViewModel` 新增 `voiceInputState` StateFlow 及 `refreshVoiceInputState` / `startVoiceInput` / `stopVoiceInput`：录音、`speechTranscriber.transcribe`、把转写文本合并回 composer input；未配置转写时给错误提示不录音。
+- `ChatScreen` 收集 `voiceInputState`、`VoiceTranscriptionSettings` 可用性刷新（LifecycleResumeEffect）、`RECORD_AUDIO` 权限 launcher；`ChatConversationPane` → `ChatComposerBar` 传 voice 状态，配置后显示麦克风按钮（录音中显示停止）。
+- `UiPreferences` 增加 3 条中文文案；新单测 `VoiceInputTranscriptTest`。
+- 仍未做：家长中心声纹注册 UI、WeSpeaker 模型资产、fbank 特征、kid 物理瘦身。

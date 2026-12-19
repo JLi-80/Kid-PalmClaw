@@ -151,6 +151,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -189,6 +190,11 @@ fun ChatScreen(vm: ChatViewModel) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val chatTimelineState by vm.chatTimelineState.collectAsStateWithLifecycle()
     val chatComposerState by vm.chatComposerState.collectAsStateWithLifecycle()
+    val voiceInputState by vm.voiceInputState.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        vm.refreshVoiceInputState()
+        onPauseOrDispose { }
+    }
     val sessionListState by vm.sessionListState.collectAsStateWithLifecycle()
     val onboardingUiState by vm.onboardingUiState.collectAsStateWithLifecycle()
     val settingsShellState by vm.settingsShellState.collectAsStateWithLifecycle()
@@ -262,6 +268,9 @@ fun ChatScreen(vm: ChatViewModel) {
             vm.importComposerAttachments(uris.map { it.toString() })
         }
     }
+    val voicePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) vm.startVoiceInput() }
     val importSkillLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -871,6 +880,9 @@ fun ChatScreen(vm: ChatViewModel) {
                     onSendMessage = vm::sendMessage,
                     onStopGeneration = vm::stopGeneration,
                     onLoadOlderMessages = vm::loadOlderMessages,
+                    voiceInputState = voiceInputState,
+                    onStartVoiceInput = { voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                    onStopVoiceInput = vm::stopVoiceInput,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)

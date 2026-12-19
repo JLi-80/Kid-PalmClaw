@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +54,10 @@ internal fun ChatComposerBar(
     onPickAttachments: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSendMessage: () -> Unit,
-    onStopGeneration: () -> Unit
+    onStopGeneration: () -> Unit,
+    voiceInputState: VoiceInputState = VoiceInputState(),
+    onStartVoiceInput: () -> Unit = {},
+    onStopVoiceInput: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -166,6 +171,22 @@ internal fun ChatComposerBar(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                    if (voiceInputState.available) {
+                        IconButton(
+                            onClick = {
+                                if (voiceInputState.recording) onStopVoiceInput() else onStartVoiceInput()
+                            },
+                            enabled = !state.isGenerating && !voiceInputState.transcribing,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (voiceInputState.recording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                contentDescription = uiLabel(if (voiceInputState.recording) "Stop voice input" else "Start voice input"),
+                                tint = if (voiceInputState.recording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                     val isStopState = state.isGenerating
                     val canSend = state.canSend
                     Surface(
@@ -216,6 +237,20 @@ internal fun ChatComposerBar(
                             }
                         }
                     }
+                if (voiceInputState.transcribing) {
+                    Text(
+                        text = uiLabel("Transcribing voice input..."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                voiceInputState.error?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 }
             }
         }

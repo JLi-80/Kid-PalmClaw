@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.palmclaw.AppContainer
+import com.palmclaw.family.voice.VoiceCaptureController
 import com.palmclaw.bus.InboundMessage
 import com.palmclaw.bus.MessageAttachment
 import com.palmclaw.channels.ChannelAdapterIdentity
@@ -109,6 +110,9 @@ class ChatViewModel(
     private val attachmentTransferService = environment.attachmentTransferService
     private val skillRepository = environment.skillRepository
     private val heartbeatDocFile = environment.heartbeatDocFile
+    private val voiceTranscriptionSettings = container.voiceTranscriptionSettings
+    private val speechTranscriber = container.speechTranscriber
+    private val voiceCaptureController: VoiceCaptureController by lazy { VoiceCaptureController(getApplication()) }
 
     private var currentSessionId: String =
         configStore.getLastActiveSessionId() ?: AppSession.LOCAL_SESSION_ID
@@ -153,6 +157,8 @@ class ChatViewModel(
     val mcpSettingsState: StateFlow<McpSettingsState> = _uiState.mcpSettingsState
     val updateSettingsState: StateFlow<UpdateSettingsState> = _uiState.updateSettingsState
     val sessionBindingState: StateFlow<SessionBindingState> = _uiState.sessionBindingState
+    private val _voiceInputState = MutableStateFlow(VoiceInputState(available = voiceTranscriptionSettings.isConfigured()))
+    val voiceInputState: StateFlow<VoiceInputState> = _voiceInputState.asStateFlow()
     val chromeState: StateFlow<ChatChromeState> = settingsShellState
         .map { ChatChromeState(useChinese = it.useChinese, darkTheme = it.darkTheme) }
         .distinctUntilChanged()
@@ -392,6 +398,47 @@ class ChatViewModel(
 
     fun onInputChanged(value: String): Unit {
         sessionCoordinator.onInputChanged(value)
+    }
+
+    fun refreshVoiceInputState() {
+        _voiceInputState.value = _voiceInputState.value.copy(available = voiceTranscriptionSettings.isConfigured())
+    }
+
+    fun startVoiceInput() {
+        val current = _voiceInputState.value
+        if (current.recording || current.transcribing) return
+        if (!voiceTranscriptionSettings.isConfigured()) {
+            _voiceInputState.value = current.copy(available = false, error = "未配置语音转写")
+            return
+        }
+        viewModelScope.launch {
+            val started = withContext(Dispatchers.IO) { voiceCaptureController.start() }
+            _voiceInputState.value = if (started) {
+                _voiceInputState.value.copy(recording = true, error = null, available = true)
+            } else {
+                _voiceInputState.value.copy(recording = false, error = "无法开始录音（请检查麦克风权限）")
+            }
+        }
+    }
+
+    fun stopVoiceInput() {
+        if (!_voiceInputState.value.recording) return
+        viewModelScope.launch {
+            _voiceInputState.value = _voiceInputState.value.copy(recording = false, transcribing = true, error = null)
+            val clip = withContext(Dispatchers.IO) { voiceCaptureController.stop() }
+            if (clip == null) {
+                _voiceInputState.value = _voiceInputState.value.copy(transcribing = false, error = "没听清，请再试一次")
+                return@launch
+            }
+            val text = speechTranscriber.transcribe(clip)
+            if (text.isNullOrBlank()) {
+                _voiceInputState.value = _voiceInputState.value.copy(transcribing = false, error = "转写失败，请稍后重试")
+                return@launch
+            }
+            val current = _uiState.chatComposerState.value.input
+            sessionCoordinator.onInputChanged(mergeVoiceTranscript(current, text))
+            _voiceInputState.value = _voiceInputState.value.copy(transcribing = false, error = null)
+        }
     }
 
     fun sendMessage(): Unit {
@@ -2417,6 +2464,7 @@ class ChatViewModel(
     }
 
     private fun loadSettingsIntoState() {
+        refreshVoiceInputState()
         val settingsInputs = buildSettingsStateInputs().copy(
             connectedChannels = buildConnectedChannelsOverview(_uiState.sessionListState.value.sessions),
             gatewayStatuses = gatewayStatusOverviewAssembler.build()
