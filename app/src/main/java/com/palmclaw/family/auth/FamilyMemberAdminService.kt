@@ -11,7 +11,7 @@ import com.palmclaw.storage.entities.FamilyMemberEntity
 
 /** Narrow port so member administration can be unit tested without Room. */
 interface FamilyMemberAdminPort {
-    suspend fun addMember(role: String, displayName: String): FamilyMemberEntity
+    suspend fun addMember(role: String, displayName: String, relationshipLabel: String? = null): FamilyMemberEntity
     suspend fun linkGuardianChild(guardianId: String, childId: String)
     suspend fun getMember(memberId: String): FamilyMemberEntity?
     suspend fun setMemberActive(memberId: String, active: Boolean): Boolean
@@ -26,8 +26,8 @@ interface FamilyMemberAdminPort {
 }
 
 class RoomFamilyMemberAdminPort(private val repository: FamilyRepository) : FamilyMemberAdminPort {
-    override suspend fun addMember(role: String, displayName: String): FamilyMemberEntity =
-        repository.addMember(role, displayName)
+    override suspend fun addMember(role: String, displayName: String, relationshipLabel: String?): FamilyMemberEntity =
+        repository.addMember(role, displayName, relationshipLabel = relationshipLabel)
     override suspend fun linkGuardianChild(guardianId: String, childId: String) =
         repository.linkGuardianChild(guardianId, childId)
     override suspend fun getMember(memberId: String): FamilyMemberEntity? = repository.member(memberId)
@@ -56,7 +56,8 @@ class FamilyMemberAdminService(
         authority: TurnAuthority,
         displayName: String,
         pin: String,
-        childId: String
+        childId: String,
+        relationshipLabel: String? = null
     ): FamilyMemberEntity {
         requireFamilyAdmin(authority)
         requireCredentials(authority)
@@ -65,7 +66,7 @@ class FamilyMemberAdminService(
         require(GuardianAuthManager.isValidPin(pin)) { "PIN 必须是 6-12 位数字" }
         val child = port.getMember(childId) ?: error("child not found")
         require(child.role == MemberRole.CHILD.name) { "目标成员不是孩子" }
-        val member = port.addMember(MemberRole.GUARDIAN.name, name)
+        val member = port.addMember(MemberRole.GUARDIAN.name, name, relationshipLabel?.trim()?.ifBlank { null })
         port.linkGuardianChild(member.id, childId)
         check(authManager.setPin(member.id, pin)) { "PIN 必须是 6-12 位数字" }
         port.log(authority.actor.memberId, "family.member.add_guardian", "SUCCEEDED", "family_member", member.id, null)

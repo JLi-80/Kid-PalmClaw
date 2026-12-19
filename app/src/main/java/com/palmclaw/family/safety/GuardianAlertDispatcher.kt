@@ -15,6 +15,8 @@ interface GuardianAlertStore {
     suspend fun getSignal(signalId: String): SafetySignalEntity?
     suspend fun getGuardianIdsForChild(childId: String): List<String>
     suspend fun getMemberDisplayName(memberId: String): String?
+    /** Names/aliases identifying this guardian in a child message: displayName + relationshipLabel. */
+    suspend fun getGuardianAlertNames(memberId: String): List<String> = listOfNotNull(getMemberDisplayName(memberId))
     suspend fun getAlertsForSignal(signalId: String): List<GuardianAlertEntity>
     suspend fun putAlert(alert: GuardianAlertEntity)
     suspend fun updateAlert(alert: GuardianAlertEntity)
@@ -28,6 +30,12 @@ class RoomGuardianAlertStore(private val dao: FamilyDao) : GuardianAlertStore {
     override suspend fun getGuardianIdsForChild(childId: String): List<String> =
         dao.getActiveGuardianIdsForChild(childId)
     override suspend fun getMemberDisplayName(memberId: String): String? = dao.getMember(memberId)?.displayName
+    override suspend fun getGuardianAlertNames(memberId: String): List<String> {
+        val member = dao.getMember(memberId) ?: return emptyList()
+        return listOfNotNull(member.displayName, member.relationshipLabel)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
     override suspend fun getAlertsForSignal(signalId: String): List<GuardianAlertEntity> =
         dao.getAlertsForSignal(signalId)
     override suspend fun putAlert(alert: GuardianAlertEntity) = dao.putAlert(alert)
@@ -81,7 +89,7 @@ class GuardianAlertDispatcher(
             .toMutableSet()
         val guardianIds = store.getGuardianIdsForChild(signal.childId)
         val excluded = guardianIds.filter { id ->
-            textMentionsGuardian(sourceText, store.getMemberDisplayName(id))
+            store.getGuardianAlertNames(id).any { textMentionsGuardian(sourceText, it) }
         }.toSet()
         var created = 0
         for (guardianId in guardianIds) {

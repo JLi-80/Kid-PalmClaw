@@ -34,7 +34,7 @@ class AppDatabaseFamilyMigrationTest {
             .addMigrations(
                 AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7,
-                AppDatabase.MIGRATION_7_8
+                AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9
             ).build()
         db.openHelper.writableDatabase.close()
         db.close()
@@ -45,6 +45,9 @@ class AppDatabaseFamilyMigrationTest {
         }
         migrated.rawQuery("SELECT count(*) FROM family_members", null).use {
             assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0))
+        }
+        migrated.rawQuery("SELECT count(*) FROM pragma_table_info('family_members') WHERE name='relationshipLabel'", null).use {
+            assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0))
         }
         migrated.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='companion_profile_versions'", null).use {
             assertTrue(it.moveToFirst()); assertEquals("companion_profile_versions", it.getString(0))

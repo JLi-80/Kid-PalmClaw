@@ -101,3 +101,11 @@
 - `SafetyPipeline.confirmationText` 追加公共求助提示：「如果不想联系家人，也可以找其他可信任的大人（老师、邻居等）或拨打当地紧急服务。」
 - 新单测：`GuardianAlertDispatcherTest` 覆盖点名排除、唯一 guardian 被点名时无收件人、大小写/空格匹配。
 - 局限：目前按 displayName 字面匹配——若家长的 displayName 不是孩子口中的称谓（如填「张伟」而文本说「爸爸」），仍需后续称谓字段支持。
+
+## 2026-12-19 成员关系称谓（relationshipLabel）
+
+- `family_members` 增加可空 `relationshipLabel`（孩子口中的称谓，如「爸爸」「妈妈」）；Room 版本升至 9，`MIGRATION_8_9` 只做 `ALTER TABLE family_members ADD COLUMN relationshipLabel TEXT`，新增 `9.json` schema。
+- `FamilyRepository.addMember`、`FamilyMemberAdminService.addGuardian` 支持 relationshipLabel；家长中心添加第二位家长时增加「关系称谓」输入框。
+- `GuardianAlertStore.getGuardianAlertNames(memberId)` 返回 displayName + relationshipLabel；`GuardianAlertDispatcher` 任一匹配即排除该 guardian。
+- 新单测：relationshipLabel 也能触发点名排除。
+- androidTest 迁移链追加 `MIGRATION_8_9`，并在迁移测试中检查新列存在。

@@ -18,7 +18,9 @@ data class FamilyMemberEntity(
     val displayName: String,
     val ageBand: String? = null,
     val active: Boolean = true,
-    val createdAtMs: Long
+    val createdAtMs: Long,
+    /** What the child calls this member (e.g. 爸爸 / 妈妈). Used only to match safety alert text. */
+    val relationshipLabel: String? = null
 )
 
 @Entity(tableName = "guardian_child_links", primaryKeys = ["guardianId", "childId"])

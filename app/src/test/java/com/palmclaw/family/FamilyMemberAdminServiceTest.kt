@@ -24,10 +24,10 @@ class FamilyMemberAdminServiceTest {
         val links = mutableListOf<Pair<String, String>>()
         val logs = mutableListOf<Triple<String?, String, String?>>()
 
-        override suspend fun addMember(role: String, displayName: String): FamilyMemberEntity {
+        override suspend fun addMember(role: String, displayName: String, relationshipLabel: String?): FamilyMemberEntity {
             val member = FamilyMemberEntity(
                 id = "m${members.size + 1}", role = role, displayName = displayName,
-                ageBand = null, active = true, createdAtMs = 0L
+                ageBand = null, active = true, createdAtMs = 0L, relationshipLabel = relationshipLabel
             )
             members[member.id] = member
             return member
@@ -74,10 +74,11 @@ class FamilyMemberAdminServiceTest {
         val f = Fixture()
         f.setUp()
 
-        val added = f.service.addGuardian(f.adminAuthority(), "妈妈", "654321", "c1")
+        val added = f.service.addGuardian(f.adminAuthority(), "妈妈", "654321", "c1", "妈妈")
 
         assertEquals("GUARDIAN", added.role)
         assertEquals("妈妈", added.displayName)
+        assertEquals("妈妈", added.relationshipLabel)
         assertTrue(f.port.links.contains(added.id to "c1"))
         assertTrue(f.auth.unlock(added.id, "654321") is GuardianUnlockResult.Success)
         assertEquals("family.member.add_guardian", f.port.logs.single().second)

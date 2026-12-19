@@ -115,7 +115,8 @@ class FamilyRepository(
     suspend fun addMember(
         role: String,
         displayName: String,
-        ageBand: String? = null
+        ageBand: String? = null,
+        relationshipLabel: String? = null
     ): FamilyMemberEntity {
         val member = FamilyMemberEntity(
             id = UUID.randomUUID().toString(),
@@ -123,7 +124,8 @@ class FamilyRepository(
             displayName = displayName,
             ageBand = ageBand,
             active = true,
-            createdAtMs = wallClock.nowEpochMs()
+            createdAtMs = wallClock.nowEpochMs(),
+            relationshipLabel = relationshipLabel
         )
         dao.putMember(member)
         return member

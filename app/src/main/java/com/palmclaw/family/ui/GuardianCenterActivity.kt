@@ -491,6 +491,7 @@ private fun MemberAdminPanel(
     var pin by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
+    var relationship by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     Text("成员管理（需再次验证）", style = MaterialTheme.typography.titleMedium)
     if (adminGrant == null) {
@@ -510,17 +511,19 @@ private fun MemberAdminPanel(
         Text("管理权限已开启（10 分钟）")
         val child = members.firstOrNull { it.role == "CHILD" }
         OutlinedTextField(name, { name = it.take(20) }, label = { Text("新家长称呼") })
+        OutlinedTextField(relationship, { relationship = it.take(20) }, label = { Text("关系称谓（如 爸爸 / 妈妈，选填）") })
         OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(12) }, label = { Text("新家长 PIN（6–12 位数字）") })
         Button(onClick = {
             scope.launch {
                 if (child == null) { message = "没有孩子成员"; return@launch }
                 try {
                     val added = container.familyMemberAdminService.addGuardian(
-                        guardianAuthority(activeAdmin, members), name, newPin, child.id
+                        guardianAuthority(activeAdmin, members), name, newPin, child.id, relationship
                     )
                     message = "已添加家长：${added.displayName}"
                     name = ""
                     newPin = ""
+                    relationship = ""
                     onMembersChanged()
                 } catch (t: Throwable) {
                     message = "添加失败：${t.message}"

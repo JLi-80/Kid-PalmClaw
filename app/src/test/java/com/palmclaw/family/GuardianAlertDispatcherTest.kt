@@ -20,12 +20,15 @@ class GuardianAlertDispatcherTest {
         val signals = mutableMapOf<String, SafetySignalEntity>()
         val guardians = mutableMapOf<String, List<String>>()
         val names = mutableMapOf<String, String>()
+        val alertNames = mutableMapOf<String, List<String>>()
         val alerts = linkedMapOf<String, GuardianAlertEntity>()
         val destinations = mutableListOf<GuardianAlertDestinationEntity>()
 
         override suspend fun getSignal(signalId: String): SafetySignalEntity? = signals[signalId]
         override suspend fun getGuardianIdsForChild(childId: String): List<String> = guardians[childId].orEmpty()
         override suspend fun getMemberDisplayName(memberId: String): String? = names[memberId]
+        override suspend fun getGuardianAlertNames(memberId: String): List<String> =
+            alertNames[memberId] ?: listOfNotNull(names[memberId])
         override suspend fun getAlertsForSignal(signalId: String): List<GuardianAlertEntity> =
             alerts.values.filter { it.signalId == signalId }
         override suspend fun putAlert(alert: GuardianAlertEntity) { alerts[alert.id] = alert }
@@ -235,5 +238,20 @@ class GuardianAlertDispatcherTest {
         assertTrue(GuardianAlertDispatcher.textMentionsGuardian("DAD hit me", "dad"))
         assertTrue(!GuardianAlertDispatcher.textMentionsGuardian("今天天气很好", "妈妈"))
         assertTrue(!GuardianAlertDispatcher.textMentionsGuardian("妈妈", "  "))
+    }
+
+    @Test fun relationshipLabelAlsoExcludesGuardian() = runBlocking {
+        val store = FakeStore().apply {
+            guardians["child-1"] = listOf("g1")
+            names["g1"] = "张伟"
+            alertNames["g1"] = listOf("张伟", "爸爸")
+        }
+        val sender = RecordingSender()
+        val dispatcher = GuardianAlertDispatcher(store, sender, wallClock = clock)
+        val sig = signal()
+        store.signals[sig.id] = sig
+
+        assertEquals(0, dispatcher.dispatch(sig, "爸爸打我了"))
+        assertTrue(store.alerts.isEmpty())
     }
 }

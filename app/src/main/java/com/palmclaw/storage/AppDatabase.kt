@@ -45,7 +45,7 @@ import java.util.UUID
         ChildProfileEntity::class, CompanionStyleEntity::class, ParentObservationNotesEntity::class,
         CompanionProfileVersionEntity::class, CompanionProfileStateEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -74,6 +74,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_5_6)
                     .addMigrations(MIGRATION_6_7)
                     .addMigrations(MIGRATION_7_8)
+                    .addMigrations(MIGRATION_8_9)
                     .build()
                     .also { INSTANCE = it }
             }
@@ -378,6 +379,13 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("""CREATE TABLE IF NOT EXISTS companion_profile_versions (id TEXT NOT NULL, memberId TEXT NOT NULL, versionNumber INTEGER NOT NULL, profileJson TEXT NOT NULL, userMd TEXT NOT NULL, soulMd TEXT NOT NULL, promptHash TEXT NOT NULL, status TEXT NOT NULL, createdByGuardianId TEXT NOT NULL, createdAtMs INTEGER NOT NULL, PRIMARY KEY(id))""")
                 db.execSQL("""CREATE TABLE IF NOT EXISTS companion_profile_state (memberId TEXT NOT NULL, activeVersionId TEXT, PRIMARY KEY(memberId))""")
                 db.query("PRAGMA foreign_key_check").use { cursor -> check(!cursor.moveToFirst()) { "Foreign key check failed during migration 7 to 8" } }
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE family_members ADD COLUMN relationshipLabel TEXT")
+                db.query("PRAGMA foreign_key_check").use { cursor -> check(!cursor.moveToFirst()) { "Foreign key check failed during migration 8 to 9" } }
             }
         }
 
