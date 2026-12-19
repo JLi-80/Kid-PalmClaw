@@ -230,9 +230,28 @@ private fun CompanionBuilderPanel(
     var humor by remember { mutableStateOf("1") }
     var archetype by remember { mutableStateOf(CompanionArchetype.WARM_FRIEND) }
     var notes by remember { mutableStateOf("") }
+    var stressors by remember { mutableStateOf("") }
+    var calming by remember { mutableStateOf("") }
+    var recentChanges by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(child.id) {
+        val draft = container.companionProfileRepository.getDraft(child.id) ?: return@LaunchedEffect
+        name = draft.child.preferredName
+        age = draft.child.ageYears?.toString().orEmpty()
+        interests = draft.child.interests.joinToString("、")
+        companionName = draft.style.companionName
+        tone = draft.style.tone
+        humor = draft.style.humorLevel.toString()
+        archetype = draft.style.archetype
+        draft.notes?.takeIf { it.enabled }?.let { n ->
+            notes = n.energyNotes
+            stressors = n.stressors.joinToString("、")
+            calming = n.calmingStrategies.joinToString("、")
+            recentChanges = n.recentChanges
+        }
+    }
     fun buildDraft(): CompanionProfileDraft = CompanionProfileDraft(
         child = ChildProfile(
             memberId = child.id,
@@ -244,8 +263,11 @@ private fun CompanionBuilderPanel(
             memberId = child.id, companionName = companionName, archetype = archetype,
             tone = tone, responseLength = CompanionResponseLength.SHORT, humorLevel = humor.toIntOrNull() ?: 1
         ),
-        notes = if (notes.isBlank()) null else ParentObservationNotes(
-            memberId = child.id, enabled = true, energyNotes = notes
+        notes = if (notes.isBlank() && stressors.isBlank() && calming.isBlank() && recentChanges.isBlank()) null else ParentObservationNotes(
+            memberId = child.id, enabled = true, energyNotes = notes,
+            stressors = stressors.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() },
+            calmingStrategies = calming.split(',', '，', '、').map { it.trim() }.filter { it.isNotBlank() },
+            recentChanges = recentChanges
         )
     )
     Text("伙伴设定（家长填写）", style = MaterialTheme.typography.titleMedium)
@@ -259,7 +281,21 @@ private fun CompanionBuilderPanel(
     CompanionArchetype.entries.forEach { item ->
         Button(onClick = { archetype = item }) { Text(if (archetype == item) "✓ ${item.label}" else item.label) }
     }
-    OutlinedTextField(notes, { notes = it.take(500) }, label = { Text("家长观察（可选，不是诊断）") })
+    OutlinedTextField(notes, { notes = it.take(500) }, label = { Text("家长观察·精力作息（可选，不是诊断）") })
+    OutlinedTextField(stressors, { stressors = it.take(200) }, label = { Text("容易紧张的情境（逗号分隔）") })
+    OutlinedTextField(calming, { calming = it.take(200) }, label = { Text("有效的安抚办法（逗号分隔）") })
+    OutlinedTextField(recentChanges, { recentChanges = it.take(500) }, label = { Text("近期变化") })
+    Button(onClick = {
+        scope.launch {
+            try {
+                val guardian = members.first { it.id == grant.memberId }
+                val role = runCatching { MemberRole.valueOf(guardian.role) }.getOrDefault(MemberRole.GUARDIAN)
+                val authority = TurnAuthority.localGuardian(grant.memberId, grant, role)
+                container.companionProfileService.saveDraft(authority, buildDraft())
+                message = "草稿已保存"
+            } catch (t: Throwable) { message = "草稿保存失败：${t.message}" }
+        }
+    }) { Text("保存草稿") }
     Button(onClick = {
         runCatching { CompanionPromptRenderer().render(buildDraft()) }
             .onSuccess { preview = it.soulMd + "\n\n" + it.userMd; message = null }

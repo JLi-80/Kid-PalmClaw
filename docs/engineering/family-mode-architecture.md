@@ -45,3 +45,16 @@
 - Gateway runUserMessage 的 authority 改为 nullable：家庭模式下 null 直接抛 FAMILY_AUTHORITY_REQUIRED，未启用家庭模式才 fallback system。
 - MemoryStore 加可选 scopeId -> memory/members/<id>/MEMORY.md；AgentLoop/Consolidator 对孩子传 memberId；memory tools context 通过 session owner 取 scope。
 - 仍需补：附件/workspace 全链路、其他 ConfigStore 直写点、正式的 scope 单元测试；这些未提交。
+
+
+## ConfigStore write audit (2026-12-19)
+
+| Path | Classification | Decision |
+|---|---|---|
+| RuntimeControlPersistence.saveAppConfig/saveHeartbeatConfig/saveChannelsConfig/saveSessionChannelBinding | user setting | guarded by legacyWriteBlocked |
+| ConfigStoreChannelBindingService write methods | user setting | guarded by legacyWriteBlocked |
+| ConfigStoreRuntimeModeConfigGateway.saveAlwaysOnConfig | user setting | guarded by legacyWriteBlocked |
+| ChatViewModel save*Settings / setActiveProviderConfig / deleteProviderConfig | user setting | guarded by blockIfFamilySettingsLocked |
+| GatewayRuntime.persistCronSettings / setCronEnabledFromTool | user setting via capability-gated tool | ToolCapabilityResolver maps cron to SETTINGS_WRITE; child denied before run; no extra legacy gate |
+| GatewayRuntime.applyGatewayRuntimeConfig enabled reconciliation | derived runtime state | not a user intent; may save only recomputed value |
+| Heartbeat timestamps, token usage, auto-update check timestamps | operational metadata | not settings; exempt |
