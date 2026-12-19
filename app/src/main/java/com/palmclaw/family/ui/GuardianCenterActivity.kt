@@ -34,6 +34,7 @@ import com.palmclaw.companion.model.CompanionProfileDraft
 import com.palmclaw.companion.model.CompanionResponseLength
 import com.palmclaw.companion.model.CompanionStyle
 import com.palmclaw.companion.model.ParentObservationNotes
+import com.palmclaw.companion.prompt.CompanionPromptDiffer
 import com.palmclaw.companion.prompt.CompanionPromptRenderer
 import com.palmclaw.family.auth.GuardianUnlockResult
 import com.palmclaw.family.model.FamilyElapsedClock
@@ -235,8 +236,10 @@ private fun CompanionBuilderPanel(
     var recentChanges by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var activePrompt by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(child.id) {
+        activePrompt = container.companionProfileRepository.getActiveVersion(child.id)?.let { it.soulMd + "\n" + it.userMd }
         val draft = container.companionProfileRepository.getDraft(child.id) ?: return@LaunchedEffect
         name = draft.child.preferredName
         age = draft.child.ageYears?.toString().orEmpty()
@@ -298,7 +301,12 @@ private fun CompanionBuilderPanel(
     }) { Text("保存草稿") }
     Button(onClick = {
         runCatching { CompanionPromptRenderer().render(buildDraft()) }
-            .onSuccess { preview = it.soulMd + "\n\n" + it.userMd; message = null }
+            .onSuccess {
+                val next = it.soulMd + "\n" + it.userMd
+                val diffText = activePrompt?.let { old -> CompanionPromptDiffer.summary(old, next) }
+                preview = next + if (diffText != null) "\n\n—— 相对当前版本 ——\n" + diffText else ""
+                message = null
+            }
             .onFailure { message = it.message ?: "校验失败" }
     }) { Text("预览 USER.md / SOUL.md") }
     preview?.let { Text(it) }
