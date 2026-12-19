@@ -109,3 +109,11 @@
 - `GuardianAlertStore.getGuardianAlertNames(memberId)` 返回 displayName + relationshipLabel；`GuardianAlertDispatcher` 任一匹配即排除该 guardian。
 - 新单测：relationshipLabel 也能触发点名排除。
 - androidTest 迁移链追加 `MIGRATION_8_9`，并在迁移测试中检查新列存在。
+
+## 2026-12-19 声纹模板加密与注册/校验核心
+
+- `VoiceTemplateCipher` / `AndroidKeystoreVoiceTemplateCipher`：模板用 Android Keystore AES-GCM 加密后存 `voice_profiles.embeddingCiphertext`；`RoomVoiceTemplateStore` 负责加密读写（含 `getAllVoiceProfiles` DAO）。
+- `VoiceIdentityService`（实现 `VoiceIdentityVerifier`）：`enroll` 需有效 guardian grant，3–5 段质量门 + 片段间 cosine 一致性门（0.70）+ 归一化均值模板；`verify` 只返回 `IdentitySuggestion`，按 `VoiceSuggestionPolicy` 的分数+margin 阈值判定，低质量直接不匹配。
+- `VoiceEmbeddingExtractor` 接口留给 WeSpeaker ONNX 实现（本轮仍是接口，无模型）。
+- 新单测 `VoiceIdentityServiceTest`：无效 grant、质量/一致性拒绝、模板归一化、接受/歧义/低质量、无模板不匹配。
+- 仍未做：ONNX 推理实现、AudioRecord 采集与 VAD、OpenAI-compatible ASR、家长中心注册 UI。

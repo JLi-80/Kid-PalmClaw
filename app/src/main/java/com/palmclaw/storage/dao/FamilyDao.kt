@@ -132,6 +132,8 @@ interface FamilyDao {
 
     @Query("SELECT * FROM voice_profiles WHERE memberId = :memberId LIMIT 1")
     suspend fun getVoiceProfile(memberId: String): VoiceProfileEntity?
+    @Query("SELECT * FROM voice_profiles")
+    suspend fun getAllVoiceProfiles(): List<VoiceProfileEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putAudit(event: AuditEventEntity)

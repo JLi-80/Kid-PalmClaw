@@ -32,7 +32,7 @@ interface VoiceIdentityVerifier {
 }
 
 /** Cosine-similarity threshold policy; kept pure so the "voice is only a suggestion" rule is testable. */
-class VoiceSuggestionPolicy(private val acceptThreshold: Float = 0.78f, private val marginThreshold: Float = 0.08f) {
+class VoiceSuggestionPolicy(val acceptThreshold: Float = 0.78f, val marginThreshold: Float = 0.08f) {
     fun decide(candidates: List<Pair<String, Float>>): IdentitySuggestion {
         val sorted = candidates.sortedByDescending { it.second }
         if (sorted.isEmpty()) return IdentitySuggestion(null, 0f, 0f, false)
@@ -44,9 +44,10 @@ class VoiceSuggestionPolicy(private val acceptThreshold: Float = 0.78f, private 
 }
 
 object VoiceEnrollmentQuality {
+    const val MIN_RMS = 0.01f
     fun evaluate(clips: List<VoiceClip>): VoiceEnrollmentResult {
         if (clips.size !in 3..5) return VoiceEnrollmentResult(false, "Need 3 to 5 samples", clips.size)
-        if (clips.any { it.durationMs < 1_000L || it.rms < 0.01f }) {
+        if (clips.any { it.durationMs < 1_000L || it.rms < MIN_RMS }) {
             return VoiceEnrollmentResult(false, "Sample too short or too quiet", clips.size)
         }
         return VoiceEnrollmentResult(true, sampleCount = clips.size)
