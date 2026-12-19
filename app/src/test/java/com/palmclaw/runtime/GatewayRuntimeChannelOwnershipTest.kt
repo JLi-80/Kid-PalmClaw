@@ -29,7 +29,7 @@ class GatewayRuntimeChannelOwnershipTest {
 
         listOf(
             "ChannelGatewayLifecycle(",
-            "ConfiguredChannelAdapterFactory(app)",
+            "FlavorComposition.createChannelAdapterFactory(app)",
             "channelGatewayLifecycle.apply(",
             "channelGatewayLifecycle.deliverOutbound(",
             "channelGatewayLifecycle.stop()"

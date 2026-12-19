@@ -76,7 +76,7 @@ It keeps sessions, context management, memory, skills, tools, and the agent loop
 - **Guardian center** — child profile and companion style, usage limits and daily ledger, crisis-signal alerts (local notification, HTTPS webhook, Telegram), and voice profile enrollment.
 - **Kid safety defaults** — a fixed child tool allowlist, static safe replies for CRITICAL safety signals, alert dispatch with backoff retry, and per-member workspace/memory isolation.
 
-Status (2026-12-19): core family-mode pieces are implemented. The kid flavor now composes no MCP runtime and its MCP/Ktor dependencies are absent; physical slimming for ClawHub, Cron/Heartbeat, Always-on, and non-Feishu channels is still in progress. See [docs/engineering/family-mode-architecture.md](docs/engineering/family-mode-architecture.md).
+Status (2026-12-19): core family-mode pieces are implemented. The kid flavor composes no MCP runtime, excludes ClawHub package install and non-Feishu channel adapters, while retaining Feishu; physical slimming for Cron/Heartbeat and Always-on is still in progress. See [docs/engineering/family-mode-architecture.md](docs/engineering/family-mode-architecture.md).
 
 
 <a name="demos"></a>

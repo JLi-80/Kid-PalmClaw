@@ -259,8 +259,8 @@ class UiStructuralGuardTest {
     @Test
     fun `wecom discovery capture mode cannot publish inbound messages`() {
         val source = sourceFile(
-            "src/main/java/com/palmclaw/channels/WeComChannelAdapter.kt",
-            "app/src/main/java/com/palmclaw/channels/WeComChannelAdapter.kt"
+            "src/full/java/com/palmclaw/channels/WeComChannelAdapter.kt",
+            "app/src/full/java/com/palmclaw/channels/WeComChannelAdapter.kt"
         ).readText()
         val messageHandler = source.substringAfter("private suspend fun handleMessageFrame(")
             .substringBefore("private suspend fun buildInboundContent(")

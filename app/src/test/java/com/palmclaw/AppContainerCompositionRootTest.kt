@@ -122,10 +122,7 @@ class AppContainerCompositionRootTest {
             "app/src/main/java/com/palmclaw/ui/chat/ChatViewModelEnvironment.kt"
         ).readText()
 
-        assertTrue(containerSource.contains("channelDiscoveryService = ChannelDiscoveryService("))
-        assertTrue(containerSource.contains("TelegramApiDiscoveryClient(telegramDiscoveryClient)"))
-        assertTrue(containerSource.contains("ProcessChannelDiscoveryDiagnosticsSource"))
-        assertTrue(containerSource.contains("AndroidChannelDiscoveryAdapterFactory(app)"))
+        assertTrue(containerSource.contains("FlavorComposition.createChannelDiscoveryService(app)"))
         assertTrue(environmentSource.contains("channelDiscoveryService"))
         assertFalse(environmentSource.contains("telegramDiscoveryClient"))
     }

@@ -11,14 +11,14 @@ import java.util.Locale
 
 class SkillPackageInspector(
     private val compatibilityEvaluator: SkillCompatibilityEvaluator = SkillCompatibilityEvaluator()
-) {
-    fun inspectDirectory(
+) : SkillDirectoryInspector {
+    override fun inspectDirectory(
         rootDir: File,
         source: SkillSource,
         enabled: Boolean,
         allowIncompatible: Boolean,
-        manifest: InstalledSkillManifest? = null,
-        assetPath: String? = null
+        manifest: InstalledSkillManifest?,
+        assetPath: String?
     ): SkillCatalogEntry? {
         val skillFile = File(rootDir, "SKILL.md")
         if (!skillFile.exists()) return null
@@ -83,6 +83,17 @@ class SkillPackageInspector(
             manifest = manifest
         )
     }
+
+    override fun evaluateBuiltin(
+        frontmatter: Map<String, String>,
+        metadataJson: JSONObject,
+        relativePaths: List<String>
+    ): SkillCompatibilityResult = compatibilityEvaluator.evaluate(
+        hasSkillFile = true,
+        frontmatter = frontmatter,
+        metadataJson = metadataJson,
+        relativePaths = relativePaths
+    )
 
     fun parseFrontmatter(content: String): Map<String, String> {
         if (!content.startsWith("---")) return emptyMap()

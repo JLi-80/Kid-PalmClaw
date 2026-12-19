@@ -27,10 +27,10 @@ import com.palmclaw.family.safety.SafetyCheckRequest
 import com.palmclaw.family.safety.SafetySeverity
 import com.palmclaw.bus.OutboundMessage
 import com.palmclaw.channels.ChannelAdapterIdentity
+import com.palmclaw.channels.ChannelAdapterFactory
 import com.palmclaw.channels.ChannelBindingRuntimeProjector
 import com.palmclaw.channels.ChannelGatewayLifecycle
 import com.palmclaw.channels.ChannelRuntimeSnapshotSource
-import com.palmclaw.channels.ConfiguredChannelAdapterFactory
 import com.palmclaw.channels.EmailAddressValidator
 import com.palmclaw.channels.GatewayOrchestrator
 import com.palmclaw.channels.GatewayOrchestratorFactory
@@ -279,7 +279,7 @@ class GatewayRuntime(
     )
     private val gatewayBus = MessageBus()
     private val channelGatewayLifecycle = ChannelGatewayLifecycle(
-        adapterFactory = ConfiguredChannelAdapterFactory(app),
+        adapterFactory = FlavorComposition.createChannelAdapterFactory(app),
         orchestratorFactory = GatewayOrchestratorFactory { adapters ->
             GatewayOrchestrator(
                 bus = gatewayBus,

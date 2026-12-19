@@ -195,3 +195,11 @@
 - `GatewayRuntimeDependencies` / `AppContainer` 不再携带 `McpTransportClientFactory` 或 `McpNetworkAvailability`；`GatewayRuntimeSupervisor` 不再用 `enableMcp` 布尔开关模拟风味。kid 的 Gradle 运行时依赖检查仍为 0 命中的 `io.modelcontextprotocol` 与 `io.ktor`。
 - MCP 专属生命周期、连接重试和 SDK 兼容测试迁移到 `app/src/testFull`；本轮回归结果：full 820 tests / 0 failures / 3 skipped，kid 772 tests / 0 failures / 13 skipped，`compileFullDebugAndroidTestKotlin`、`assembleFullDebug`、`assembleKidDebug` 均通过。
 - APK 本轮不因源码搬移显著变化（full 145,072,125 B，kid 144,611,190 B）；下一步继续迁移 Cron/Heartbeat、Always-on、ClawHub 与非飞书渠道，并保留飞书通道。
+
+## 2026-12-19 kid 瘦身第五步：ClawHub 与非飞书渠道迁移
+
+- ClawHub 客户端、技能包安装、校验、兼容性评估及市场下载实现迁至 `src/full`；common 保留 `SkillDirectoryInspector` 窄接口、技能展示模型和 `SkillRepository` 契约。kid 的 `KidSkillDirectoryInspector` 只信任内置 asset 技能，`KidSkillRepository` 市场能力 fail-closed。
+- 飞书适配器、身份/诊断/生命周期与渠道网关框架继续留在 common；Discord、Slack、Telegram、Email、WeCom 适配器及其诊断/恢复/发现实现迁至 `src/full`。kid 的渠道工厂只构造 `FeishuChannelAdapter`，其它渠道发现入口返回不可用错误。
+- 渠道运行时快照、配置模型、投影器和飞书网关能力仍在 common，因此 kid 保留飞书通道但不存在其它渠道实现。JavaMail/activation 相关源码引用只出现在 `src/full`。
+- 组合根不再直接构造 Telegram/Email/ClawHub 具体类型，改为调用 `FlavorComposition`；渠道与市场专属测试迁至 `src/testFull`。常规全量回归：full 820 tests / 0 failures / 3 skipped；kid 743 tests / 0 failures / 13 skipped。
+- 下一步：Cron/Heartbeat 自动化与 Always-on 移至 full，并将对应 Manifest 组件迁入 full 清单。

@@ -15,7 +15,7 @@ private val HIDDEN_BUILTIN_SKILL_NAMES = setOf("text-encoding")
 class SkillsLoader(
     private val context: Context,
     private val skillStatesProvider: () -> Map<String, SkillUserState> = { emptyMap() },
-    private val packageInspector: SkillPackageInspector = SkillPackageInspector()
+    private val packageInspector: SkillDirectoryInspector
 ) {
     private val workspaceSkills = AppStoragePaths.skillsDir(context)
 
@@ -90,7 +90,7 @@ class SkillsLoader(
     fun loadSkillsForContext(skillNames: List<String>): String {
         val sections = skillNames.mapNotNull { name ->
             val content = loadSkill(name) ?: return@mapNotNull null
-            "### Skill: $name\n\n${packageInspector.stripFrontmatter(content)}"
+            "### Skill: $name\n\n${SkillTextParser.stripFrontmatter(content)}"
         }
         return sections.joinToString("\n\n---\n\n")
     }
@@ -204,15 +204,14 @@ class SkillsLoader(
         state: SkillUserState?
     ): SkillCatalogEntry? {
         val content = readAssetSkill(name) ?: return null
-        val frontmatter = packageInspector.parseFrontmatter(content)
-        val metadataJson = packageInspector.parseMetadataJson(frontmatter["metadata"])
+        val frontmatter = SkillTextParser.parseFrontmatter(content)
+        val metadataJson = SkillTextParser.parseMetadataJson(frontmatter["metadata"])
         val displayName = frontmatter["name"]?.takeIf { it.isNotBlank() } ?: name
         val description = frontmatter["description"].orEmpty().ifBlank { displayName }
         val always = frontmatter["always"]?.trim()?.equals("true", ignoreCase = true) == true ||
             metadataJson.optBoolean("always")
         val fileEntries = listAssetFiles(name)
-        val compatibility = SkillCompatibilityEvaluator().evaluate(
-            hasSkillFile = true,
+        val compatibility = packageInspector.evaluateBuiltin(
             frontmatter = frontmatter,
             metadataJson = metadataJson,
             relativePaths = fileEntries.filterNot { it.isDirectory }.map { it.relativePath }

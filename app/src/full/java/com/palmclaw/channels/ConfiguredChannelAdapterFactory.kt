@@ -5,10 +5,6 @@ import android.util.Log
 import com.palmclaw.config.SessionChannelBinding
 import com.palmclaw.config.SessionChannelBindingRules
 
-internal fun interface ChannelAdapterFactory {
-    fun create(bindings: List<SessionChannelBinding>): List<ChannelAdapter>
-}
-
 internal class ConfiguredChannelAdapterFactory(
     private val app: Application,
     private val reportWarning: (String) -> Unit = { message ->

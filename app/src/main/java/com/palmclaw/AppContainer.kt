@@ -7,18 +7,14 @@ import com.palmclaw.attachments.AttachmentRecordRepository
 import com.palmclaw.attachments.AttachmentTransferService
 import com.palmclaw.agent.AgentLogStore
 import com.palmclaw.channels.AndroidEmailAddressValidator
-import com.palmclaw.channels.AndroidChannelDiscoveryAdapterFactory
 import com.palmclaw.channels.ChannelBindingRuntimeProjector
 import com.palmclaw.channels.ChannelDiscoveryService
 import com.palmclaw.channels.ChannelRuntimeDiagnostics
 import com.palmclaw.channels.ChannelRuntimeSnapshotSource
-import com.palmclaw.channels.DefaultEmailSenderDetector
 import com.palmclaw.channels.EmailAddressValidator
-import com.palmclaw.channels.ProcessChannelDiscoveryDiagnosticsSource
 import com.palmclaw.channels.ProcessChannelGatewayDiagnosticsSource
 import com.palmclaw.channels.ProcessChannelNetworkAvailability
 import com.palmclaw.channels.ProcessChannelRuntimeSnapshotSource
-import com.palmclaw.channels.TelegramApiDiscoveryClient
 import com.palmclaw.config.AppStoragePaths
 import com.palmclaw.companion.data.CompanionProfileRepository
 import com.palmclaw.companion.data.CompanionProfileService
@@ -82,8 +78,6 @@ import com.palmclaw.runtime.control.AppRuntimeControlPersistence
 import com.palmclaw.runtime.control.HeartbeatRuntimePort
 import com.palmclaw.runtime.control.RuntimeControlService
 import com.palmclaw.heartbeat.HeartbeatService
-import com.palmclaw.skills.ClawHubClient
-import com.palmclaw.skills.SkillInstallService
 import com.palmclaw.skills.SkillsLoader
 import com.palmclaw.storage.AppDatabase
 import com.palmclaw.storage.MessageRepository
@@ -94,7 +88,6 @@ import com.palmclaw.ui.domain.ChannelBindingService
 import com.palmclaw.ui.domain.ChatViewModelDependencies
 import com.palmclaw.ui.domain.ChatRepository
 import com.palmclaw.ui.domain.DefaultChatRepository
-import com.palmclaw.ui.domain.DefaultSkillRepository
 import com.palmclaw.ui.domain.RuntimeApplicationGateway
 import com.palmclaw.ui.domain.SkillRepository
 import com.palmclaw.ui.GatewayStatusOverviewAssembler
@@ -239,7 +232,8 @@ class AppContainer(private val app: Application) {
     val workspaceManager: SessionWorkspaceManager = SessionWorkspaceManager(app)
     val skillsLoader: SkillsLoader = SkillsLoader(
         context = app,
-        skillStatesProvider = { configStore.getConfig().skillStates }
+        skillStatesProvider = { configStore.getConfig().skillStates },
+        packageInspector = FlavorComposition.createSkillInspector()
     )
     val attachmentTransferService: AttachmentTransferService = AttachmentTransferService(
         context = app,
@@ -316,18 +310,8 @@ class AppContainer(private val app: Application) {
     internal val gatewayStatusOverviewAssembler = GatewayStatusOverviewAssembler(
         channelGatewayDiagnosticsSource
     )
-    private val telegramDiscoveryClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
-    internal val channelDiscoveryService = ChannelDiscoveryService(
-        telegramClient = TelegramApiDiscoveryClient(telegramDiscoveryClient),
-        emailDetector = DefaultEmailSenderDetector,
-        diagnosticsSource = ProcessChannelDiscoveryDiagnosticsSource,
-        runtimeSnapshotSource = channelRuntimeSnapshotSource,
-        adapterFactory = AndroidChannelDiscoveryAdapterFactory(app)
-    )
+    internal val channelDiscoveryService =
+        FlavorComposition.createChannelDiscoveryService(app)
     internal val runtimeControlPersistence = AppRuntimeControlPersistence(
         configStore = configStore,
         messageRepository = messageRepository,
@@ -338,17 +322,6 @@ class AppContainer(private val app: Application) {
     internal val runtimeControlService = RuntimeControlService(
         persistence = runtimeControlPersistence,
         channelProjector = channelBindingRuntimeProjector
-    )
-    val clawHubClient: ClawHubClient = ClawHubClient(
-        client = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .callTimeout(30, TimeUnit.SECONDS)
-            .build()
-    )
-    val skillInstallService: SkillInstallService = SkillInstallService(
-        context = app,
-        clawHubClient = clawHubClient
     )
     val sessionLifecycleService: SessionLifecycleService = SessionLifecycleService(
         sessionRepository = sessionRepository,
@@ -410,10 +383,9 @@ class AppContainer(private val app: Application) {
 
         override suspend fun triggerNow(): String = runtimeApplicationGateway.triggerHeartbeatNow()
     }
-    val skillRepository: SkillRepository = DefaultSkillRepository(
-        skillsLoader = skillsLoader,
-        clawHubClient = clawHubClient,
-        skillInstallService = skillInstallService
+    val skillRepository: SkillRepository = FlavorComposition.createSkillRepository(
+        app = app,
+        skillsLoader = skillsLoader
     )
     val channelBindingService: ChannelBindingService = ConfigStoreChannelBindingService(
         configStore = configStore,
