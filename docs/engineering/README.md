@@ -8,6 +8,7 @@ This directory gives contributors a concise view of PalmClaw's engineering struc
 - [Engineering roadmap](roadmap.md): current work and near-term priorities.
 - [Testing and QA](testing.md): verification levels and platform checks.
 - [Family mode architecture](family-mode-architecture.md): kid edition, guardian authorization, safety, usage, companion, voice.
+- [APK size analysis](apk-size-analysis.md): clean-build size breakdown, native libraries, resources, and optimization priorities.
 
 ## Maintenance
 

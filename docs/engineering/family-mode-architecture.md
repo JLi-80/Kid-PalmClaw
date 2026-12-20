@@ -211,7 +211,7 @@
 - `AlwaysOnCoordinator`、恢复策略、Shell 注册表、Android 平台适配、网关可用性适配、服务壳与接收器迁至 `src/full`；common 保留 `AlwaysOnControl` 契约和 UI 读取模型。`AppContainer` 通过 `FlavorComposition.createAlwaysOnControl(...)` 取得控制端，`PalmClawApplication` 通过 `FlavorComposition.onApplicationCreated(...)` 触发初始化；kid 注入 `DisabledAlwaysOnControl`。
 - 主 `AndroidManifest.xml` 不再声明 Cron/Heartbeat/Always-on 组件及专用权限；这些声明迁入 `src/full/AndroidManifest.xml`。APK Analyzer 检查：kid APK 中 `CronService`、`DiscordChannelAdapter`、`ClawHubClient`、`AlwaysOnCoordinator`、`DefaultMcpRuntimeLifecycle` 等类的命中数为 0，full APK 仍包含；kid 合并清单不含 Always-on 服务、Cron/Heartbeat 接收器和专用权限。
 - 回归结果：full 820 tests / 0 failures / 3 skipped；kid 697 tests / 0 failures / 13 skipped；`compileFullDebugAndroidTestKotlin`、`assembleFullDebug`、`assembleKidDebug` 均通过。kid 运行时依赖仍无 MCP/Ktor、PDF/Office、JavaMail/activation、WorkManager、icu4j。
-- 说明：当前 APK 文件字节数仍为 full 145,072,125 B、kid 144,611,190 B；物理代码与组件已迁出，但 dex/lib 压缩与未裁剪资源使差值暂未继续体现。后续如继续瘦身，应优先处理资源/原生库与 kid 不需要的设置页可见性，不应把本次迁移描述为已完成所有 APK 优化。
+- 说明：此前增量构建目录中曾记录 full 145,072,125 B / kid 144,611,190 B；该测量包含异常增量 ZIP padding。`clean` 重建后的有效基线为 full 135,558,714 B / kid 111,232,104 B，详见 [APK 体积分析](apk-size-analysis.md)。
 
 ## 2026-12-19 kid 瘦身第七步：kid UI 能力收口
 
@@ -220,3 +220,9 @@
 - kid 设置页隐藏 ClawHub 市场、技能包导入和本地技能包入口；工具列表过滤 kid 不可用工具；渠道页和会话渠道菜单只保留飞书及空白本地路由，打开旧的非飞书绑定时会清空本地草稿中的渠道选择。
 - kid 关闭 Always-on keep-screen-awake 行为；全文仍保留 common 的 UI 读取模型，运行时实现和 Manifest 组件继续只在 full。
 - 新增 `UiProductFeaturesTest`，覆盖风味能力值、隐藏页面和保留页面。回归结果：full 822 tests / 0 failures / 3 skipped；kid 699 tests / 0 failures / 13 skipped。
+
+## 2026-12-19 APK 基线修正：clean build 与资源/原生库分析
+
+- 重新执行 `clean :app:assembleFullDebug :app:assembleKidDebug` 后，移除增量 ZIP padding，得到有效基线：full 135,558,714 B，kid 111,232,104 B，kid 相对 full 缩减 24,326,610 B（17.9%）。
+- kid 的 111.2 MB 中，原生库 73.8 MB（66.4%）、DEX 33.4 MB（30.0%）、资源与 `resources.arsc` 约 3.37 MB（3.0%）；当前最大优化对象是四 ABI 的 ONNX Runtime，而不是资源文件。
+- 完整 ABI 拆分、JNI debug symbols、ONNX Runtime 动态交付、PNG/WebP 和 release shrinking 的分析见 [APK 体积分析](apk-size-analysis.md)。
